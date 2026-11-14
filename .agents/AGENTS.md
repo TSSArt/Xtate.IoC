@@ -13,7 +13,7 @@ Xtate.IoC is an async-first IoC and dependency-injection container with argument
 | `test/Xtate.IoC.Benchmark/Xtate.IoC.Benchmark.csproj` | BenchmarkDotNet measurements |
 | `Xtate.IoC.sln` | Repository solution |
 
-The library targets `net11.0`, `net10.0`, `net9.0`, `net8.0`, `netstandard2.0`, and `net462`. Tests target modern frameworks plus `net462` unless `SkipNetFrameworkTests=true`.
+The library targets `net11.0`, `net10.0`, `netstandard2.0`, and `net472`. Tests target modern frameworks plus `net472` unless `SkipNetFrameworkTests=true`.
 
 ## Architecture
 

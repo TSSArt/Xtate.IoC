@@ -34,7 +34,7 @@ Run benchmarks only when performance is in scope:
 dotnet run --project test/Xtate.IoC.Benchmark --configuration Release
 ```
 
-The library targets `net11.0`, `net10.0`, `net9.0`, `net8.0`, `netstandard2.0`, and `net462`. Tests target modern frameworks plus optional `net462`.
+The library targets `net11.0`, `net10.0`, `netstandard2.0`, and `net472`. Tests target modern frameworks plus optional `net472`.
 
 ## Shared coding rules
 
