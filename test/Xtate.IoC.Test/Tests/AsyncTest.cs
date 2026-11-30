@@ -208,7 +208,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}
@@ -218,7 +218,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}
@@ -228,7 +228,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}
@@ -238,7 +238,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}
@@ -263,7 +263,7 @@ public class AsyncTest
 
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}
@@ -286,7 +286,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 
@@ -303,7 +303,7 @@ public class AsyncTest
 	{
 	#region Interface IAsyncInitialization
 
-		public ValueTask InitializeAsync() => new(Task.Delay(1));
+		public async ValueTask InitializeAsync() => await Task.Yield();
 
 	#endregion
 	}

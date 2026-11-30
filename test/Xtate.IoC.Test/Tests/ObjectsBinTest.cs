@@ -230,7 +230,7 @@ public class ObjectsBinTest
 		{
 			DisposeCount ++;
 
-			await Task.Delay(1);
+			await Task.Yield();
 		}
 
 	#endregion

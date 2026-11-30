@@ -87,15 +87,19 @@ public class AsyncInitTest
 	{
 		// Arrange
 		var instance = new CounterAsyncInitClass();
-		var tasks = new Task[10];
+		var calls = new Task<Task>[10];
 
 		// Act
-		for (var i = 0; i < tasks.Length; i ++)
+		for (var i = 0; i < calls.Length; i ++)
 		{
-			tasks[i] = Task.Run(async () => await instance.InitializeAsync(), CancellationToken.None);
+			calls[i] = Task.Factory.StartNew(() => instance.InitializeAsync().AsTask(), CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default);
 		}
 
-		await Task.WhenAll(tasks);
+		// Every call is made while the initialization is still running.
+		var initializations = await Task.WhenAll(calls);
+		instance.Released.SetResult(true);
+
+		await Task.WhenAll(initializations);
 
 		// Assert
 		Assert.AreEqual(expected: 1, instance.InitCount);
@@ -221,7 +225,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<AsyncInitClass, double> _init = new(async _ =>
 																	   {
-																		   await Task.Delay(1);
+																		   await Task.Yield();
 
 																		   return 3.14;
 																	   });
@@ -239,7 +243,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<DerivedAsyncInitClass, double> _init = new(async _ =>
 																			  {
-																				  await Task.Delay(1);
+																				  await Task.Yield();
 
 																				  return 3.15;
 																			  });
@@ -272,13 +276,15 @@ public class AsyncInitTest
 		{
 			_init = new AsyncInit<CounterAsyncInitClass, int>(async _ =>
 															  {
-																  await Task.Delay(10);
+																  await Released.Task;
 
 																  return Interlocked.Increment(ref _initCount);
 															  });
 		}
 
 		public int InitCount => _initCount;
+
+		public TaskCompletionSource<bool> Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	#region Interface IAsyncInitialization
 
@@ -352,7 +358,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<DelayedAsyncInitClass, int> _init = new(async _ =>
 																		   {
-																			   await Task.Delay(5);
+																			   await Task.Yield();
 
 																			   return 42;
 																		   });
@@ -370,7 +376,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<BaseAsyncInitClass, double> _init = new(async _ =>
 																		   {
-																			   await Task.Delay(1);
+																			   await Task.Yield();
 
 																			   return 3.14;
 																		   });
@@ -399,7 +405,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<DerivedWithDelayedBase, int> _init = new(async _ =>
 																			{
-																				await Task.Delay(5);
+																				await Task.Yield();
 
 																				return 100;
 																			});
@@ -519,7 +525,7 @@ public class AsyncInitTest
 	{
 		private readonly AsyncInit<DelayedResultAsyncInitClass, int> _init = new(async _ =>
 																				 {
-																					 await Task.Delay(10);
+																					 await Task.Yield();
 
 																					 return 999;
 																				 });
@@ -535,7 +541,7 @@ public class AsyncInitTest
 
 	private class AsyncInitNoValueClass : IAsyncInitialization
 	{
-		private readonly AsyncInit<AsyncInitNoValueClass> _init = new(async _ => { await Task.Delay(10); });
+		private readonly AsyncInit<AsyncInitNoValueClass> _init = new(async _ => { await Task.Yield(); });
 
 	#region Interface IAsyncInitialization
 
