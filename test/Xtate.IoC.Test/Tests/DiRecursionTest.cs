@@ -38,6 +38,137 @@ public class DiRecursionTest
 		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await serviceProvider.GetRequiredService<R1>());
 	}
 
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public void RecursiveSyncFactory_ShouldThrowBeforeSecondInvocation(SharedWithin lifetime)
+	{
+		var calls = 0;
+		var services = new ServiceCollection();
+		services.AddShared(lifetime, Create);
+		using var provider = new ServiceProvider(services);
+
+		var error = Assert.ThrowsExactly<DependencyInjectionException>(provider.GetRequiredServiceSync<object>);
+
+		Assert.AreEqual(Resources.Exception_RecursiveDependencyDetected, error.Message);
+		Assert.AreEqual(expected: 1, calls);
+
+		return;
+
+		object Create(IServiceProvider sp) => ++ calls == 1 ? sp.GetRequiredServiceSync<object>() : new object();
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public async Task IndirectAsyncRecursion_WithSameArgument_ShouldThrowBeforeSecondInvocation(SharedWithin lifetime)
+	{
+		var calls = 0;
+		var services = new ServiceCollection();
+		services.AddShared<object, int>(lifetime, Create);
+		services.AddTransient<string, int>(async (sp, key) => (await sp.GetRequiredService<object, int>(key)).ToString()!);
+		await using var provider = new ServiceProvider(services);
+
+		var error = await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await provider.GetRequiredService<object, int>(1));
+
+		Assert.AreEqual(Resources.Exception_RecursiveDependencyDetected, error.Message);
+		Assert.AreEqual(expected: 1, calls);
+
+		async ValueTask<object> Create(IServiceProvider sp, int key)
+		{
+			if (++ calls == 1)
+			{
+				return await sp.GetRequiredService<string, int>(key);
+			}
+
+			return new object();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public void NestedResolution_WithDifferentArgument_ShouldCacheEachInstance(SharedWithin lifetime)
+	{
+		var calls = 0;
+		var services = new ServiceCollection();
+		services.AddShared<object, int>(lifetime, Create);
+		using var provider = new ServiceProvider(services);
+
+		var parent = (object[])provider.GetRequiredServiceSync<object, int>(1);
+
+		Assert.AreSame(parent[0], provider.GetRequiredServiceSync<object, int>(2));
+		Assert.AreSame(parent, provider.GetRequiredServiceSync<object, int>(1));
+		Assert.AreEqual(expected: 2, calls);
+
+		object Create(IServiceProvider sp, int key)
+		{
+			calls ++;
+
+			return key == 1 ? new[] { sp.GetRequiredServiceSync<object, int>(2) } : new object();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public async Task IndependentRequest_WhileFactoryIsPending_ShouldShareResult(SharedWithin lifetime)
+	{
+		var calls = 0;
+		var completion = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var services = new ServiceCollection();
+		services.AddShared<object>(
+			lifetime, _ =>
+					  {
+						  calls ++;
+
+						  return new ValueTask<object>(completion.Task);
+					  });
+		await using var provider = new ServiceProvider(services);
+
+		var first = provider.GetRequiredService<object>();
+		var second = provider.GetRequiredService<object>();
+		completion.SetResult(new object());
+
+		Assert.AreSame(await first, await second);
+		Assert.AreEqual(expected: 1, calls);
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope, false)]
+	[DataRow(SharedWithin.Scope, true)]
+	[DataRow(SharedWithin.Container, false)]
+	[DataRow(SharedWithin.Container, true)]
+	[SuppressMessage(category: "ReSharper", checkId: "AccessToDisposedClosure")]
+	public void SynchronousFactoryFailure_ShouldAllowRetry(SharedWithin lifetime, bool withArgument)
+	{
+		var calls = 0;
+		var services = new ServiceCollection();
+
+		if (withArgument)
+		{
+			services.AddShared<object, int>(lifetime, (_, _) => Create());
+		}
+		else
+		{
+			services.AddShared<object>(lifetime, _ => Create());
+		}
+
+		using var provider = new ServiceProvider(services);
+
+		Assert.ThrowsExactly<InvalidOperationException>(Resolve);
+		var instance = Resolve();
+
+		Assert.AreSame(instance, Resolve());
+		Assert.AreEqual(expected: 2, calls);
+
+		return;
+
+		object Resolve() => withArgument ? provider.GetRequiredServiceSync<object, int>(1) : provider.GetRequiredServiceSync<object>();
+
+		object Create() => ++ calls == 1 ? throw new InvalidOperationException() : new object();
+	}
+
 	private class RecursionDetector : IServiceProviderActions
 	{
 		private int _level;

@@ -82,7 +82,18 @@ public class SingletonImplementationEntry : ImplementationEntry
 			{
 				if (ArgumentType.TypeOf<TArg>().IsEmpty)
 				{
-					_singletonContainer.Instance = task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+					_singletonContainer.Instance = FailedTask<T>.Instance;
+
+					try
+					{
+						_singletonContainer.Instance = task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+					}
+					catch
+					{
+						_singletonContainer.Instance = null;
+
+						throw;
+					}
 				}
 				else
 				{
@@ -127,11 +138,24 @@ public class SingletonImplementationEntry : ImplementationEntry
 			_singletonContainer.Instance = dictionary = [];
 		}
 
-		if (!dictionary.TryGetValue(ValueTuple.Create(argument), out var task))
-		{
-			task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+		var key = ValueTuple.Create(argument);
 
-			dictionary.Add(ValueTuple.Create(argument), task);
+		if (!dictionary.TryGetValue(key, out var task))
+		{
+			dictionary.Add(key, FailedTask<T>.Instance);
+
+			try
+			{
+				task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+			}
+			catch
+			{
+				dictionary.Remove(key);
+
+				throw;
+			}
+
+			dictionary[key] = task;
 		}
 
 		return task;
@@ -143,5 +167,10 @@ public class SingletonImplementationEntry : ImplementationEntry
 	private sealed class SingletonContainer
 	{
 		public object? Instance;
+	}
+
+	private static class FailedTask<T>
+	{
+		public static readonly Task<T?> Instance = Task.FromException<T?>(new DependencyInjectionException(Resources.Exception_RecursiveDependencyDetected));
 	}
 }

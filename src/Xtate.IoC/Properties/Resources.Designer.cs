@@ -196,6 +196,15 @@ namespace Xtate.IoC {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Recursive dependency detected..
+        /// </summary>
+        internal static string Exception_RecursiveDependencyDetected {
+            get {
+                return ResourceManager.GetString("Exception_RecursiveDependencyDetected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Service [{0}({1:, |p1})] missed in container.
         /// </summary>
         internal static string Exception_ServiceArgMissedInContainer {

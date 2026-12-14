@@ -80,7 +80,18 @@ public class ScopedImplementationEntry : ImplementationEntry
 			{
 				if (ArgumentType.TypeOf<TArg>().IsEmpty)
 				{
-					_instance = task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+					_instance = FailedTask<T>.Instance;
+
+					try
+					{
+						_instance = task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+					}
+					catch
+					{
+						_instance = null;
+
+						throw;
+					}
 				}
 				else
 				{
@@ -125,13 +136,31 @@ public class ScopedImplementationEntry : ImplementationEntry
 			_instance = dictionary = [];
 		}
 
-		if (!dictionary.TryGetValue(ValueTuple.Create(argument), out var task))
-		{
-			task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+		var key = ValueTuple.Create(argument);
 
-			dictionary.Add(ValueTuple.Create(argument), task);
+		if (!dictionary.TryGetValue(key, out var task))
+		{
+			dictionary.Add(key, FailedTask<T>.Instance);
+
+			try
+			{
+				task = ExecuteFactoryBase<T, TArg>(argument).AsTask();
+			}
+			catch
+			{
+				dictionary.Remove(key);
+
+				throw;
+			}
+
+			dictionary[key] = task;
 		}
 
 		return task;
+	}
+
+	private static class FailedTask<T>
+	{
+		public static readonly Task<T?> Instance = Task.FromException<T?>(new DependencyInjectionException(Resources.Exception_RecursiveDependencyDetected));
 	}
 }
