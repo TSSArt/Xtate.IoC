@@ -23,6 +23,26 @@ namespace Xtate.IoC.Test;
 public class DiagnosticValueTaskTest
 {
 	[TestMethod]
+	public async Task FallbackConstantPreservesOnlyTheSelectedValueTask()
+	{
+		var selected = new SingleUseSource();
+		var skipped = new SingleUseSource();
+		selected.Complete(null);
+		skipped.Complete(null);
+
+		await using var provider = Container.Create(services =>
+													{
+														services.AddConstant(selected.Operation, Option.IfNotRegistered);
+														services.AddConstant(skipped.Operation, Option.IfNotRegistered);
+													});
+
+		Assert.AreEqual(expected: "resolved", await provider.GetRequiredService<string>());
+		Assert.AreEqual(expected: "resolved", await provider.GetRequiredService<string>());
+		Assert.AreEqual(expected: 1, selected.Calls);
+		Assert.AreEqual(expected: 0, skipped.Calls);
+	}
+
+	[TestMethod]
 	[DataRow(0, false, false)]
 	[DataRow(1, false, false)]
 	[DataRow(2, false, false)]

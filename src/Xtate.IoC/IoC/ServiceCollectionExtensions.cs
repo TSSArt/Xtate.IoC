@@ -39,12 +39,26 @@ public static class ServiceCollectionExtensions
 							   Option option,
 							   Delegate factory)
 		{
-			option.Validate(Option.IfNotRegistered);
+			option.Validate(instanceScope is InstanceScope.Forwarding ? Option.IfNotRegistered : Option.IfNotRegistered | Option.DoNotDispose);
 
-			if (!option.Has(Option.IfNotRegistered) || !services.IsRegistered(serviceKey))
+			if (option.Has(Option.IfNotRegistered) && services.IsRegistered(serviceKey))
 			{
-				services.Add(new ServiceEntry(serviceKey, instanceScope, factory));
+				return;
 			}
+
+			if (option.Has(Option.DoNotDispose))
+			{
+				instanceScope = instanceScope switch
+								{
+									InstanceScope.Transient => InstanceScope.Forwarding,
+									InstanceScope.Scoped    => InstanceScope.ScopedExternal,
+									InstanceScope.Singleton => InstanceScope.SingletonExternal,
+									_                       => instanceScope
+								};
+			}
+
+			// Build the factory only after the registration has passed the option checks.
+			services.AddEntry(serviceKey, instanceScope, factory is Func<Delegate> getFactory ? getFactory() : factory);
 		}
 
 		public void AddModule<TModule>() where TModule : IModule, new()
@@ -59,12 +73,14 @@ public static class ServiceCollectionExtensions
 
 		public bool IsModuleRegistered<TModule>() where TModule : IModule, new() => services.IsRegistered(TypeKey.ImplementationKeyFast<TModule, Empty>());
 
-		public FactoryImplementation<T> AddFactory<T>() where T : notnull => new(services, InstanceScope.Transient, synchronous: false);
+		public FactoryImplementation<T> AddFactory<T>(Option option = Option.Default) where T : notnull => new(services, InstanceScope.Transient, synchronous: false, option);
 
-		public FactoryImplementation<T> AddFactorySync<T>() where T : notnull => new(services, InstanceScope.Transient, synchronous: true);
+		public FactoryImplementation<T> AddFactorySync<T>(Option option = Option.Default) where T : notnull => new(services, InstanceScope.Transient, synchronous: true, option);
 
-		public FactoryImplementation<T> AddSharedFactory<T>(SharedWithin sharedWithin) where T : notnull => new(services, sharedWithin.GetScope(), synchronous: false);
+		public FactoryImplementation<T> AddSharedFactory<T>(SharedWithin sharedWithin, Option option = Option.Default) where T : notnull =>
+			new(services, sharedWithin.GetScope(), synchronous: false, option);
 
-		public FactoryImplementation<T> AddSharedFactorySync<T>(SharedWithin sharedWithin) where T : notnull => new(services, sharedWithin.GetScope(), synchronous: true);
+		public FactoryImplementation<T> AddSharedFactorySync<T>(SharedWithin sharedWithin, Option option = Option.Default) where T : notnull =>
+			new(services, sharedWithin.GetScope(), synchronous: true, option);
 	}
 }

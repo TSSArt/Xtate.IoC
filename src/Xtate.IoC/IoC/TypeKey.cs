@@ -27,6 +27,8 @@ internal abstract class SimpleTypeKey : TypeKey;
 internal abstract class GenericTypeKey : TypeKey
 {
 	public abstract SimpleTypeKey DefinitionKey { get; }
+
+	public abstract bool Matches(Delegate factory);
 }
 
 public abstract class TypeKey
@@ -70,6 +72,8 @@ public abstract class TypeKey
 
 			public override bool IsEmptyArg => ArgumentType.TypeOf<TArg>().IsEmpty;
 
+			public override bool Matches(Delegate factory) => DelegateFactory.Matches<T, TArg>(factory);
+
 			internal override void DoTypedAction(ITypeKeyAction typeKeyAction) => typeKeyAction.TypedAction<T, TArg>(this);
 
 			public override string ToString() => Nested.ToStringValue;
@@ -101,6 +105,8 @@ public abstract class TypeKey
 			public override SimpleTypeKey DefinitionKey { get; } = new DefinitionImplementationTypeKey(ImplementationType.TypeOf<T>().Definition);
 
 			public override bool IsEmptyArg => ArgumentType.TypeOf<TArg>().IsEmpty;
+
+			public override bool Matches(Delegate factory) => DelegateFactory.Matches<T, TArg>(factory);
 
 			internal override void DoTypedAction(ITypeKeyAction typeKeyAction) => typeKeyAction.TypedAction<T, TArg>(this);
 

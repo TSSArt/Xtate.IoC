@@ -16,7 +16,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #if !NET7_0_OR_GREATER
+#pragma warning disable IDE0130
 namespace System.Diagnostics.CodeAnalysis;
+#pragma warning restore IDE0130
 
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
 internal class UnscopedRefAttribute : Attribute;

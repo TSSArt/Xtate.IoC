@@ -25,9 +25,13 @@ public static class ServiceProviderArg2Extensions
 
 		public ValueTask<T?> GetService<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) => serviceProvider.GetService<T, (TArg1, TArg2)>((arg1, arg2));
 
+		public ValueTask<T?> GetServiceIfCreated<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) where T : class => serviceProvider.GetServiceIfCreated<T, (TArg1, TArg2)>((arg1, arg2));
+
 		public T GetRequiredServiceSync<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) where T : notnull => serviceProvider.GetRequiredServiceSync<T, (TArg1, TArg2)>((arg1, arg2));
 
 		public T? GetServiceSync<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) => serviceProvider.GetServiceSync<T, (TArg1, TArg2)>((arg1, arg2));
+
+		public T? GetServiceIfCreatedSync<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) where T : class => serviceProvider.GetServiceIfCreatedSync<T, (TArg1, TArg2)>((arg1, arg2));
 
 		public IAsyncEnumerable<T> GetServices<T, TArg1, TArg2>(TArg1 arg1, TArg2 arg2) where T : notnull => serviceProvider.GetServices<T, (TArg1, TArg2)>((arg1, arg2));
 

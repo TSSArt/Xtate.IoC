@@ -152,6 +152,11 @@ public class ServiceProviderDebugger(TextWriter writer, bool leaveOpen = false) 
 
 	private void DumpStatistics()
 	{
+		if (_stats.IsEmpty)
+		{
+			return;
+		}
+
 		var maxServiceLength = _stats.Max(p => p.Value.ServiceName.Length);
 
 		var list = from pair in _stats

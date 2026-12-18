@@ -21,6 +21,15 @@ namespace Xtate.IoC.Test;
 public class StubTypeTest
 {
 	[TestMethod]
+	public void OpenGenericDefinition_MatchesOnlyItsOwnClosedTypesInEitherOrder()
+	{
+		Assert.IsTrue(StubType.IsMatch(typeof(List<>), typeof(List<int>)));
+		Assert.IsTrue(StubType.IsMatch(typeof(List<int>), typeof(List<>)));
+		Assert.IsFalse(StubType.IsMatch(typeof(List<>), typeof(HashSet<int>)));
+		Assert.IsFalse(StubType.IsMatch(typeof(HashSet<int>), typeof(List<>)));
+	}
+
+	[TestMethod]
 	public void IsResolvedType_ShouldReturnTrueForValidTypes()
 	{
 		// Arrange

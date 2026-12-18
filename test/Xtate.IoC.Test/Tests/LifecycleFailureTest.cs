@@ -24,6 +24,98 @@ namespace Xtate.IoC.Test;
 public class LifecycleFailureTest
 {
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task SuccessfulInitialization_IsSharedByWaitersAndLaterCalls(bool result)
+	{
+		var completion = NewCompletion<int>();
+		var calls = 0;
+		var instance = new Initializer(
+			result, () =>
+					{
+						calls ++;
+
+						return new ValueTask<int>(completion.Task);
+					});
+
+		var first = instance.InitializeAsync();
+		var second = instance.InitializeAsync();
+		Assert.IsFalse(first.IsCompleted);
+		Assert.IsFalse(second.IsCompleted);
+		Assert.ThrowsExactly<InvalidOperationException>(instance.CheckValue);
+
+		completion.SetResult(42);
+		await Bounded(Task.WhenAll(first.AsTask(), second.AsTask()));
+		instance.CheckValue();
+		var repeated = instance.InitializeAsync();
+		Assert.IsTrue(repeated.IsCompletedSuccessfully);
+		await repeated;
+		Assert.AreEqual(expected: 1, calls);
+	}
+
+	[TestMethod]
+	public async Task PendingAsyncCleanup_ResumesDrainingTheBin()
+	{
+		await using var bin = new ObjectsBin();
+		var release = NewCompletion<bool>();
+		var first = new AsyncDisposable(() => new ValueTask(release.Task));
+		var second = new AsyncDisposable(() => new ValueTask(release.Task));
+		bin.AddSync(first);
+		bin.AddSync(second);
+
+		// ReSharper disable once DisposeOnUsingVariable
+		var disposal = bin.DisposeAsync();
+		Assert.IsFalse(disposal.IsCompleted);
+		Assert.AreEqual(expected: 1, first.Count + second.Count);
+		release.SetResult(true);
+		await Bounded(disposal.AsTask());
+		Assert.AreEqual(expected: 1, first.Count);
+		Assert.AreEqual(expected: 1, second.Count);
+	}
+
+	[TestMethod]
+	[DataRow(InstanceScope.Transient, false)]
+	[DataRow(InstanceScope.Scoped, false)]
+	[DataRow(InstanceScope.Singleton, false)]
+	[DataRow(InstanceScope.Transient, true)]
+	[DataRow(InstanceScope.Scoped, true)]
+	[DataRow(InstanceScope.Singleton, true)]
+	public async Task FactoryClosingProvider_WaitsForRejectedInstanceCleanup(InstanceScope scope, bool cleanupFails)
+	{
+		var release = NewCompletion<bool>();
+		var instance = new AsyncDisposable(() => new ValueTask(release.Task));
+		var services = new ServiceCollection();
+		services.AddEntry(TypeKey.ServiceKey<AsyncDisposable, ValueTuple>(), scope, Create);
+		await using var provider = new ServiceProvider(services);
+
+		// ReSharper disable once AccessToDisposedClosure
+		var request = Observe(async () => { await provider.GetRequiredService<AsyncDisposable>(); });
+		Assert.AreEqual(expected: 1, instance.Count);
+		Assert.IsFalse(request.IsCompleted);
+
+		if (cleanupFails)
+		{
+			var failure = new InvalidOperationException("cleanup");
+			release.SetException(failure);
+			Assert.AreSame(failure, await Bounded(request));
+		}
+		else
+		{
+			release.SetResult(true);
+			Assert.IsInstanceOfType<ObjectDisposedException>(await Bounded(request));
+		}
+
+		Assert.AreEqual(expected: 1, instance.Count);
+
+		AsyncDisposable Create(IServiceProvider sp, ValueTuple _)
+		{
+			((IDisposable)sp).Dispose();
+
+			return instance;
+		}
+	}
+
+	[TestMethod]
 	[DataRow(false, false, false)]
 	[DataRow(false, false, true)]
 	[DataRow(false, true, false)]

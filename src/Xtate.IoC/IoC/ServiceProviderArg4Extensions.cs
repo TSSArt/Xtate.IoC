@@ -36,6 +36,12 @@ public static class ServiceProviderArg4Extensions
 																	   TArg4 arg4) =>
 			serviceProvider.GetService<T, (TArg1, TArg2, TArg3, TArg4)>((arg1, arg2, arg3, arg4));
 
+		public ValueTask<T?> GetServiceIfCreated<T, TArg1, TArg2, TArg3, TArg4>(TArg1 arg1,
+																				TArg2 arg2,
+																				TArg3 arg3,
+																				TArg4 arg4) where T : class =>
+			serviceProvider.GetServiceIfCreated<T, (TArg1, TArg2, TArg3, TArg4)>((arg1, arg2, arg3, arg4));
+
 		public T GetRequiredServiceSync<T, TArg1, TArg2, TArg3, TArg4>(TArg1 arg1,
 																	   TArg2 arg2,
 																	   TArg3 arg3,
@@ -47,6 +53,12 @@ public static class ServiceProviderArg4Extensions
 																TArg3 arg3,
 																TArg4 arg4) =>
 			serviceProvider.GetServiceSync<T, (TArg1, TArg2, TArg3, TArg4)>((arg1, arg2, arg3, arg4));
+
+		public T? GetServiceIfCreatedSync<T, TArg1, TArg2, TArg3, TArg4>(TArg1 arg1,
+																		 TArg2 arg2,
+																		 TArg3 arg3,
+																		 TArg4 arg4) where T : class =>
+			serviceProvider.GetServiceIfCreatedSync<T, (TArg1, TArg2, TArg3, TArg4)>((arg1, arg2, arg3, arg4));
 
 		public IAsyncEnumerable<T> GetServices<T, TArg1, TArg2, TArg3, TArg4>(TArg1 arg1,
 																			  TArg2 arg2,

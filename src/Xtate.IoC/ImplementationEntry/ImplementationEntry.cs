@@ -167,14 +167,31 @@ public abstract class ImplementationEntry
 			: GetServiceNoActions<T, TArg>(argument);
 
 	/// <summary>
+	///     Initializes and returns an existing service without starting or waiting for its factory.
+	/// </summary>
+	/// <typeparam name="T">The type of the service to get.</typeparam>
+	/// <typeparam name="TArg">The type of the argument passed to the service factory.</typeparam>
+	/// <param name="argument">The argument used to create the service.</param>
+	/// <returns>A task whose result is the service or <c>null</c> if no result is available or the provider is disposed.</returns>
+	public ValueTask<T?> GetServiceIfCreated<T, TArg>(TArg argument) where T : class =>
+		_serviceProvider.Actions is { } actionsArray && !_serviceProvider.DisposeToken.IsCancellationRequested
+			? WithActions<T, TArg>(ActionsEventType.ServiceRequest, argument, actionsArray, index: 0, ifCreated: true)
+			: GetServiceNoActions<T, TArg>(argument, ifCreated: true);
+
+	/// <summary>
 	///     Retrieves a service without invoking provider actions (fast path).
 	///     Performs initialization if an instance is produced.
 	/// </summary>
-	private ValueTask<T?> GetServiceNoActions<T, TArg>(TArg argument)
+	private ValueTask<T?> GetServiceNoActions<T, TArg>(TArg argument, bool ifCreated = false)
 	{
-		ObjectDisposedException.ThrowIf(_serviceProvider.DisposeToken.IsCancellationRequested, _serviceProvider);
+		if (_serviceProvider.DisposeToken.IsCancellationRequested)
+		{
+			ObjectDisposedException.ThrowIf(!ifCreated, _serviceProvider);
 
-		var valueTask = ExecuteFactory<T, TArg>(argument);
+			return default;
+		}
+
+		var valueTask = ifCreated ? new ValueTask<T?>(GetCreatedService<T, TArg>(argument)) : ExecuteFactory<T, TArg>(argument);
 
 		if (!valueTask.IsCompletedSuccessfully)
 		{
@@ -246,7 +263,8 @@ public abstract class ImplementationEntry
 	private ValueTask<T?> WithActions<T, TArg>(ActionsEventType eventType,
 											   TArg argument,
 											   IServiceProviderActions[] actionsArray,
-											   int index)
+											   int index,
+											   bool ifCreated = false)
 	{
 		Infra.Assert(eventType is ActionsEventType.ServiceRequest or ActionsEventType.FactoryCall);
 
@@ -259,9 +277,9 @@ public abstract class ImplementationEntry
 			CallEvent(actions, eventType | ActionsEventType.Enter, ref context);
 
 			var valueTask = ++ index < actionsArray.Length
-				? WithActions<T, TArg>(eventType, argument, actionsArray, index)
+				? WithActions<T, TArg>(eventType, argument, actionsArray, index, ifCreated)
 				: eventType is ActionsEventType.ServiceRequest
-					? GetServiceNoActions<T, TArg>(argument)
+					? GetServiceNoActions<T, TArg>(argument, ifCreated)
 					: ExecuteFactoryNoActions<T, TArg>(argument);
 
 			if (valueTask.IsCompleted)
@@ -357,6 +375,19 @@ public abstract class ImplementationEntry
 			: GetServiceSyncNoActions<T, TArg>(argument);
 
 	/// <summary>
+	///     Synchronously initializes and returns an existing service without starting or waiting for its factory.
+	/// </summary>
+	/// <typeparam name="T">The type of the service to get.</typeparam>
+	/// <typeparam name="TArg">The type of the argument passed to the service factory.</typeparam>
+	/// <param name="argument">The argument used to create the service.</param>
+	/// <returns>The service or <c>null</c> if no result is available or the provider is disposed.</returns>
+	/// <exception cref="DependencyInjectionException">The service requires asynchronous initialization.</exception>
+	public T? GetServiceIfCreatedSync<T, TArg>(TArg argument) where T : class =>
+		_serviceProvider.Actions is { } actionsArray && !_serviceProvider.DisposeToken.IsCancellationRequested
+			? SyncWithActions<T, TArg>(ActionsEventType.ServiceRequest, argument, actionsArray, index: 0, ifCreated: true)
+			: GetServiceSyncNoActions<T, TArg>(argument, ifCreated: true);
+
+	/// <summary>
 	///     Gets the service of type <typeparamref name="T" /> with the specified argument.
 	///     Returns null if the service is not found.
 	///     Executes actions before and after the service is requested.
@@ -367,11 +398,13 @@ public abstract class ImplementationEntry
 	/// <param name="argument">The argument to pass to the service factory.</param>
 	/// <param name="actionsArray">The array of actions to execute.</param>
 	/// <param name="index">The index of the action to execute.</param>
+	/// <param name="ifCreated">Only read a completed factory result.</param>
 	/// <returns>The service or null if not found.</returns>
 	private T? SyncWithActions<T, TArg>(ActionsEventType eventType,
 										TArg argument,
 										IServiceProviderActions[] actionsArray,
-										int index)
+										int index,
+										bool ifCreated = false)
 	{
 		Infra.Assert(eventType is ActionsEventType.ServiceRequest or ActionsEventType.FactoryCall);
 
@@ -383,9 +416,9 @@ public abstract class ImplementationEntry
 			CallEvent(actions, eventType | ActionsEventType.Enter, ref context);
 
 			context.Instance = ++ index < actionsArray.Length
-				? SyncWithActions<T, TArg>(eventType, argument, actionsArray, index)
+				? SyncWithActions<T, TArg>(eventType, argument, actionsArray, index, ifCreated)
 				: eventType is ActionsEventType.ServiceRequest
-					? GetServiceSyncNoActions<T, TArg>(argument)
+					? GetServiceSyncNoActions<T, TArg>(argument, ifCreated)
 					: ExecuteFactorySyncNoActions<T, TArg>(argument);
 
 			CallEvent(actions, eventType | ActionsEventType.Exit, ref context);
@@ -408,12 +441,18 @@ public abstract class ImplementationEntry
 	/// <typeparam name="T">The type of the service to get.</typeparam>
 	/// <typeparam name="TArg">The type of the argument to pass to the service factory.</typeparam>
 	/// <param name="argument">The argument to pass to the service factory.</param>
+	/// <param name="ifCreated">Only read a completed factory result.</param>
 	/// <returns>The service or null if not found.</returns>
-	private T? GetServiceSyncNoActions<T, TArg>(TArg argument)
+	private T? GetServiceSyncNoActions<T, TArg>(TArg argument, bool ifCreated = false)
 	{
-		ObjectDisposedException.ThrowIf(_serviceProvider.DisposeToken.IsCancellationRequested, _serviceProvider);
+		if (_serviceProvider.DisposeToken.IsCancellationRequested)
+		{
+			ObjectDisposedException.ThrowIf(!ifCreated, _serviceProvider);
 
-		var instance = ExecuteFactorySync<T, TArg>(argument);
+			return default;
+		}
+
+		var instance = ifCreated ? GetCreatedService<T, TArg>(argument) : ExecuteFactorySync<T, TArg>(argument);
 
 		if (instance is null)
 		{
@@ -452,6 +491,11 @@ public abstract class ImplementationEntry
 	///     Creates an exception indicating a service is not available synchronously because its factory is async-only.
 	/// </summary>
 	private static DependencyInjectionException ServiceNotAvailableInSynchronousContextException<T>() => new(Resources.Exception_ServiceNotAvailableInSynchronousContext(typeof(T)));
+
+	/// <summary>
+	///     Returns a successfully completed factory result for the specified argument, or <c>null</c> if unavailable.
+	/// </summary>
+	protected virtual T? GetCreatedService<T, TArg>(TArg argument) => default;
 
 	/// <summary>
 	///     Executes the factory (async-aware) optionally wrapping with provider actions.

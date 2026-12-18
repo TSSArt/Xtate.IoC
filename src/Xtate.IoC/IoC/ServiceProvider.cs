@@ -62,12 +62,7 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 		try
 		{
 			_services = new Cache<TypeKey, ImplementationEntry?>(GroupServices(additionalServices));
-
-			if (additionalServices is not null)
-			{
-				Initialization(additionalServices);
-			}
-
+			Initialization(additionalServices is null ? [] : additionalServices);
 			_sharedObjectsBin.AddReference();
 		}
 		catch
@@ -159,7 +154,7 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 
 #endregion
 
-	private void Initialization(IServiceCollection services)
+	private void Initialization(IReadOnlyCollection<ServiceEntry> services)
 	{
 		InitializationHandler = GetInitializationHandlerService();
 
@@ -293,12 +288,9 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 			{
 				var factory = entry.Factory switch
 							  {
-								  Func<DelegateFactory> func                          => func().GetDelegate<T, TArg>(),
-								  Func<IServiceProvider, TArg, ValueTask<T?>> func    => func,
-								  Func<IServiceProvider, TArg, T?> func               => func,
-								  Func<IServiceProvider, T, TArg, ValueTask<T?>> func => func,
-								  Func<IServiceProvider, T, TArg, T?> func            => func,
-								  _                                                   => null
+								  Func<DelegateFactory> resolver                                => resolver().GetDelegate<T, TArg>(),
+								  var direct when DelegateFactory.IsCompatible<T, TArg>(direct) => direct,
+								  _                                                             => null
 							  };
 
 				if (factory is not null)
@@ -381,11 +373,22 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 				return true;
 			}
 
+			var generic = key as GenericTypeKey;
+			var lookupKey = generic?.DefinitionKey ?? key;
+
 			for (var sp = serviceProvider; sp is not null; sp = sp._sourceServiceProvider)
 			{
-				if (sp.GetImplementationEntry(key) is not null)
+				if (!sp._services.TryGetValue(lookupKey, out var entries) || entries is null)
 				{
-					return true;
+					continue;
+				}
+
+				foreach (var entry in entries.AsChain())
+				{
+					if (generic is null || generic.Matches(entry.Factory))
+					{
+						return true;
+					}
 				}
 			}
 

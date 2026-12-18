@@ -23,6 +23,75 @@ namespace Xtate.IoC.Test;
 public class ServiceProviderDebuggerTest
 {
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public void Dispose_WithoutFactoryCalls_RespectsWriterOwnership(bool leaveOpen)
+	{
+		using var writer = new StringWriter();
+		var debugger = new ServiceProviderDebugger(writer, leaveOpen);
+
+		debugger.Dispose();
+
+		Assert.AreEqual(string.Empty, writer.ToString());
+
+		if (leaveOpen)
+		{
+			writer.Write("open");
+			Assert.AreEqual(expected: "open", writer.ToString());
+		}
+		else
+		{
+			// ReSharper disable once AccessToDisposedClosure
+			Assert.ThrowsExactly<ObjectDisposedException>(() => writer.Write("closed"));
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task FailedFactory_LogsErrorAndAllowsAnotherRequest(bool synchronous)
+	{
+		var writer = new StringWriter();
+		var failure = new InvalidOperationException("factory");
+		var calls = 0;
+
+		using (var debugger = new ServiceProviderDebugger(writer, leaveOpen: true))
+		{
+			await using var provider = Container.Create(services =>
+														{
+															// ReSharper disable once AccessToDisposedClosure
+															services.AddConstant<IServiceProviderActions>(debugger);
+															services.AddTransient<string>(_ => ++ calls == 1 ? throw failure : "retry");
+														});
+
+			var error = synchronous
+				? Assert.ThrowsExactly<InvalidOperationException>(provider.GetRequiredServiceSync<string>)
+				: await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.GetRequiredService<string>());
+
+			Assert.AreSame(failure, error);
+			Assert.AreEqual(expected: "retry", provider.GetRequiredServiceSync<string>());
+		}
+
+		var log = writer.ToString();
+		Assert.Contains(substring: "{#1} (ERROR)", log);
+		Assert.Contains(substring: "{#2}", log);
+		Assert.Contains(substring: "2 calls", log);
+	}
+
+	[TestMethod]
+	public void Dispose_ToleratesAnAlreadyClosedWriter()
+	{
+		var writer = new StringWriter();
+		var debugger = new ServiceProviderDebugger(writer, leaveOpen: true);
+		var context = ActionsContext.Create<string, ValueTuple>();
+		debugger.Event(ActionsEventType.FactoryCalling, ref context);
+		debugger.Event(ActionsEventType.FactoryCalled, ref context);
+		writer.Dispose();
+
+		debugger.Dispose();
+	}
+
+	[TestMethod]
 	public void RegisterService_ShouldWriteCorrectly()
 	{
 		// Arrange

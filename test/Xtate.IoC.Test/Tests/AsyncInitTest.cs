@@ -23,6 +23,25 @@ namespace Xtate.IoC.Test;
 public class AsyncInitTest
 {
 	[TestMethod]
+	public async Task InterfaceTypedReceiver_RunsInitializationOnce()
+	{
+		ICollection<int> values = new List<int>();
+		var init = new AsyncInit<ICollection<int>>(collection =>
+												   {
+													   collection.Add(42);
+
+													   return ValueTask.CompletedTask;
+												   });
+
+		ValueTask first = AsyncInit.For(values).Run(init);
+		await first;
+		ValueTask second = AsyncInit.For(values).Run(init);
+		await second;
+		Assert.AreEqual(expected: 1, values.Count);
+		Assert.IsTrue(values.Contains(42));
+	}
+
+	[TestMethod]
 	public async Task InitializeAsync_ShouldSetValue()
 	{
 		// Arrange

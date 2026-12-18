@@ -25,9 +25,15 @@ public static class ServiceProviderArg0Extensions
 
 		public ValueTask<T?> GetService<T>() => serviceProvider.GetService<T, Empty>(default);
 
+		/// <summary>Initializes a cached shared service without starting or waiting for its factory.</summary>
+		public ValueTask<T?> GetServiceIfCreated<T>() where T : class => serviceProvider.GetServiceIfCreated<T, Empty>(default);
+
 		public T GetRequiredServiceSync<T>() where T : notnull => serviceProvider.GetRequiredServiceSync<T, Empty>(default);
 
 		public T? GetServiceSync<T>() => serviceProvider.GetServiceSync<T, Empty>(default);
+
+		/// <summary>Returns a cached shared service after synchronous initialization, or null if unavailable.</summary>
+		public T? GetServiceIfCreatedSync<T>() where T : class => serviceProvider.GetServiceIfCreatedSync<T, Empty>(default);
 
 		public IAsyncEnumerable<T> GetServices<T>() where T : notnull => serviceProvider.GetServices<T, Empty>(default);
 

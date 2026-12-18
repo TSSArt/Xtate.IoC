@@ -68,7 +68,7 @@ internal sealed class FactorySyncFactoryProvider<TImplementation, TService, TArg
 		public static readonly Func<TImplementation, TArg, TService> MethodCaller = GetMethodCaller();
 	}
 
-	private class Resolver : DelegateFactory
+	private class Resolver : DelegateFactory<TService, TArg>
 	{
 		private static readonly Resolver Instance = new();
 
@@ -84,12 +84,7 @@ internal sealed class FactorySyncFactoryProvider<TImplementation, TService, TArg
 
 		private static Delegate? GetResolvedDelegate()
 		{
-			if (!StubType.IsMatch(typeof(TService), typeof(TResolvedService)))
-			{
-				return null;
-			}
-
-			if (!StubType.IsMatch(typeof(TArg), typeof(TResolvedArg)))
+			if (!Resolver.IsMatch<TResolvedService, TResolvedArg>())
 			{
 				return null;
 			}

@@ -31,9 +31,9 @@ public static class ServiceCollectionArg0Extensions
 
 		public DecoratorImplementation<T, Empty> AddDecoratorSync<T>() where T : notnull => services.AddDecoratorSync<T, Empty>();
 
-		public ServiceImplementation<T, Empty> AddImplementation<T>() where T : notnull => services.AddImplementation<T, Empty>();
+		public ServiceImplementation<T, Empty> AddImplementation<T>(Option option = Option.Default) where T : notnull => services.AddImplementation<T, Empty>(option);
 
-		public ServiceImplementation<T, Empty> AddImplementationSync<T>() where T : notnull => services.AddImplementationSync<T, Empty>();
+		public ServiceImplementation<T, Empty> AddImplementationSync<T>(Option option = Option.Default) where T : notnull => services.AddImplementationSync<T, Empty>(option);
 
 		public void AddSharedType<T>(SharedWithin sharedWithin, Option option = Option.Default) where T : notnull => services.AddSharedType<T, Empty>(sharedWithin, option);
 
@@ -43,15 +43,17 @@ public static class ServiceCollectionArg0Extensions
 
 		public DecoratorImplementation<T, Empty> AddSharedDecoratorSync<T>(SharedWithin sharedWithin) where T : notnull => services.AddSharedDecoratorSync<T, Empty>(sharedWithin);
 
-		public ServiceImplementation<T, Empty> AddSharedImplementation<T>(SharedWithin sharedWithin) where T : notnull => services.AddSharedImplementation<T, Empty>(sharedWithin);
+		public ServiceImplementation<T, Empty> AddSharedImplementation<T>(SharedWithin sharedWithin, Option option = Option.Default) where T : notnull =>
+			services.AddSharedImplementation<T, Empty>(sharedWithin, option);
 
-		public ServiceImplementation<T, Empty> AddSharedImplementationSync<T>(SharedWithin sharedWithin) where T : notnull => services.AddSharedImplementationSync<T, Empty>(sharedWithin);
+		public ServiceImplementation<T, Empty> AddSharedImplementationSync<T>(SharedWithin sharedWithin, Option option = Option.Default) where T : notnull =>
+			services.AddSharedImplementationSync<T, Empty>(sharedWithin, option);
 
-		public void AddShared<T>(SharedWithin sharedWithin, Func<IServiceProvider, ValueTask<T>> factory) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), sharedWithin.GetScope(), new Func<IServiceProvider, Empty, ValueTask<T>>((sp, _) => factory(sp)));
+		public void AddShared<T>(SharedWithin sharedWithin, Func<IServiceProvider, ValueTask<T>> factory, Option option = Option.Default) =>
+			services.AddShared<T, Empty>(sharedWithin, (provider, _) => factory(provider), option);
 
-		public void AddShared<T>(SharedWithin sharedWithin, Func<IServiceProvider, T> factory) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), sharedWithin.GetScope(), new Func<IServiceProvider, Empty, T>((sp, _) => factory(sp)));
+		public void AddShared<T>(SharedWithin sharedWithin, Func<IServiceProvider, T> factory, Option option = Option.Default) =>
+			services.AddShared<T, Empty>(sharedWithin, (provider, _) => factory(provider), option);
 
 		public void AddSharedDecorator<T>(SharedWithin sharedWithin, Func<IServiceProvider, T, ValueTask<T>> factory) =>
 			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), sharedWithin.GetScope(), new Func<IServiceProvider, T, Empty, ValueTask<T>>((sp, decorated, _) => factory(sp, decorated)));
@@ -59,11 +61,9 @@ public static class ServiceCollectionArg0Extensions
 		public void AddSharedDecorator<T>(SharedWithin sharedWithin, Func<IServiceProvider, T, T> factory) =>
 			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), sharedWithin.GetScope(), new Func<IServiceProvider, T, Empty, T>((sp, decorated, _) => factory(sp, decorated)));
 
-		public void AddTransient<T>(Func<IServiceProvider, ValueTask<T>> factory) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Transient, new Func<IServiceProvider, Empty, ValueTask<T>>((sp, _) => factory(sp)));
+		public void AddTransient<T>(Func<IServiceProvider, ValueTask<T>> factory, Option option = Option.Default) => services.AddTransient<T, Empty>((provider, _) => factory(provider), option);
 
-		public void AddTransient<T>(Func<IServiceProvider, T> factory) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Transient, new Func<IServiceProvider, Empty, T>((sp, _) => factory(sp)));
+		public void AddTransient<T>(Func<IServiceProvider, T> factory, Option option = Option.Default) => services.AddTransient<T, Empty>((provider, _) => factory(provider), option);
 
 		public void AddTransientDecorator<T>(Func<IServiceProvider, T, ValueTask<T>> factory) =>
 			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Transient, new Func<IServiceProvider, T, Empty, ValueTask<T>>((sp, decorated, _) => factory(sp, decorated)));
@@ -71,19 +71,24 @@ public static class ServiceCollectionArg0Extensions
 		public void AddTransientDecorator<T>(Func<IServiceProvider, T, T> factory) =>
 			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Transient, new Func<IServiceProvider, T, Empty, T>((sp, decorated, _) => factory(sp, decorated)));
 
-		public void AddForwarding<T>(Func<IServiceProvider, ValueTask<T>> evaluator) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Forwarding, new Func<IServiceProvider, Empty, ValueTask<T>>((sp, _) => evaluator(sp)));
+		public void AddForwarding<T>(Func<IServiceProvider, ValueTask<T>> evaluator, Option option = Option.Default) => services.AddForwarding<T, Empty>((provider, _) => evaluator(provider), option);
 
-		public void AddForwarding<T>(Func<IServiceProvider, T> evaluator) =>
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Forwarding, new Func<IServiceProvider, Empty, T>((sp, _) => evaluator(sp)));
+		public void AddForwarding<T>(Func<IServiceProvider, T> evaluator, Option option = Option.Default) => services.AddForwarding<T, Empty>((provider, _) => evaluator(provider), option);
 
-		public void AddConstant<T>(T value) => services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Forwarding, new Func<IServiceProvider, Empty, T>((_, _) => value));
+		public void AddConstant<T>(T value, Option option = Option.Default) => services.AddForwarding<T, Empty>((_, _) => value, option);
 
-		public void AddConstant<T>(ValueTask<T> value)
+		public void AddConstant<T>(ValueTask<T> value, Option option = Option.Default)
 		{
-			value = value.Preserve();
+			option.Validate(Option.IfNotRegistered);
 
-			services.AddEntry(TypeKey.ServiceKey<T, Empty>(), InstanceScope.Forwarding, new Func<IServiceProvider, Empty, ValueTask<T>>([ExcludeFromCodeCoverage](_, _) => value));
+			var key = TypeKey.ServiceKey<T, Empty>();
+
+			if (!option.Has(Option.IfNotRegistered) || !services.IsRegistered(key))
+			{
+				value = value.Preserve();
+
+				services.AddEntry(key, InstanceScope.Forwarding, new Func<IServiceProvider, Empty, ValueTask<T>>([ExcludeFromCodeCoverage](_, _) => value));
+			}
 		}
 	}
 }

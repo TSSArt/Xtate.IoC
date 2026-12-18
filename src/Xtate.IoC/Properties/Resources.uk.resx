@@ -144,4 +144,7 @@
 	<data name="Exception_BaseClassImplementsIAsyncInitialization" xml:space="preserve">
 		<value>Базовий клас '{0}' реалізує IAsyncInitialization. Використовуйте перевантаження конструктора, яке приймає параметр baseInitializeAsync.</value>
 	</data>
+	<data name="Exception_RecursiveDependencyDetected" xml:space="preserve">
+		<value>Виявлено рекурсивну залежність.</value>
+	</data>
 </root>

@@ -93,6 +93,24 @@ A broad set of runnable usage examples (covering registration patterns, scopes, 
 
 These files double as documentation-by-execution and provide concrete scenarios beyond the Quick Start.
 
+### Requesting an existing service
+
+```csharp
+var worker = await provider.GetServiceIfCreated<Worker>();
+var cached = provider.GetServiceIfCreatedSync<Worker>();
+```
+
+Both methods read the cached factory result for a direct scoped or singleton registration. They never start the
+factory or wait for it. They return null if the factory has no successful result, the scope is disposed, or the
+selected registration is transient or forwarding (including constants and aliases created with `.For<TService>()`).
+Use the same arguments as the original request. These methods support reference types.
+
+A cache hit follows the requesting scope's normal initialization rules on every call. The async method awaits
+initialization and propagates failures. The sync method throws `DependencyInjectionException` if the instance
+requires async initialization, even if a previous request initialized it. Calling the async method from the
+same service's initializer can cause it to wait for itself. Registered entries still report service request events,
+even on a cache miss. Keep the scope alive throughout the request and while using its result.
+
 ## Core Concepts
 - `ServiceCollection`: Mutable registration list.
 - `ServiceEntry`: Single registration metadata (key, factory, scope).
@@ -110,8 +128,14 @@ Registration extension methods (grouped by intent):
 - Explicit lifetimes: transient vs shared (scoped / container).
 Each method has sync and async variants (`AddTypeSync`, `AddSharedTypeSync`, etc.).
 
-### Option Guards
-Many methods accept `Option.IfNotRegistered` to prevent duplicate registration.
+### Registration options
+
+- `Option.IfNotRegistered` skips a registration when `IsRegistered` finds a matching service and argument signature in the collection or a parent scope.
+- `Option.DoNotDispose` leaves disposal to the caller. Shared services retain their scoped or singleton lifetime.
+- Constants and forwarding registrations accept `IfNotRegistered`. Their instances already have an external owner.
+- With `AddImplementation<T>(option)`, options apply to the implementation shared by its aliases. Pass `IfNotRegistered` to `.For<TService>()` to guard an individual alias.
+- With `AddFactory<T>(option)`, options apply to the factory object. The options on `.For<TService>()` apply independently to its product.
+- A `Sync` alias or factory product requires a synchronously resolvable implementation or factory, including when `IfNotRegistered` retains an earlier registration.
 
 ## Lifetimes & Ownership Model
 Public enum `InstanceScope` drives behavior:
@@ -124,6 +148,17 @@ External variants avoid disposing instances the container did not create.
 ## Generic / Argumented Services
 Service identity may include an argument type (`TArg`). APIs have forms like `AddType<T, TArg>()` allowing resolution with contextual argument data. Under the hood, `TypeKey.ServiceKey<T, TArg>()` differentiates them.
 Tuple arguments (`(TArg1, TArg2)`) are supported via helper overloads.
+
+`IsRegistered` checks registration signatures without creating services or validating their dependencies.
+For a concrete request, a generic registration can match through `Any` or a custom `IStub`.
+A request that itself contains placeholders requires the same pattern. For example, registering `Log<Order>` first leaves room for `Log<Any>`.
+
+```csharp
+services.AddType<Log<Any>>();
+services.IsRegistered<Log<Order>>();      // true
+services.IsRegistered<Log<Order>, int>(); // false
+services.AddType<Log<Order>>(Option.IfNotRegistered); // skipped
+```
 
 Fragment inside a registration/resolution method; assumes a `Renderer(RenderSettings)` constructor and local `services`, `sp`, and `settings`:
 ```csharp
@@ -173,6 +208,7 @@ await using var scope = serviceScopeFactory.CreateScope(scopeServices =>
 var handler = await scope.ServiceProvider.GetService<RequestHandler>();
 ```
 Scope overlay services can add or decorate without mutating parent.
+Both scope creation overloads resolve the initialization handler and diagnostic actions for the child provider.
 
 ## Asynchronous Initialization & Disposal
 Async factories (`Func<IServiceProvider, TArg, ValueTask<T>>`) supported everywhere. Disposal is async-aware (`IAsyncDisposable` respected). `IInitializationHandler` may perform container-level initialization steps.

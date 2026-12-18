@@ -144,4 +144,7 @@
 	<data name="Exception_BaseClassImplementsIAsyncInitialization" xml:space="preserve">
 		<value>La classe de base '{0}' implémente IAsyncInitialization. Utilisez la surcharge du constructeur qui accepte le paramètre baseInitializeAsync.</value>
 	</data>
+	<data name="Exception_RecursiveDependencyDetected" xml:space="preserve">
+		<value>Dépendance récursive détectée.</value>
+	</data>
 </root>

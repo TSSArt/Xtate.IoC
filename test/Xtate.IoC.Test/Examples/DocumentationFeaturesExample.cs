@@ -61,7 +61,9 @@ public class DocumentationFeaturesExample
 
 		await using var container = Container.Create(s =>
 														 s.AddSharedTypeSync<Named, string>(SharedWithin.Container));
+		Assert.IsNull(await container.GetServiceIfCreated<Named, string>("alpha"));
 		var first = await container.GetRequiredService<Named, string>("alpha");
+		Assert.AreSame(first, container.GetServiceIfCreatedSync<Named, string>("alpha"));
 		var same = await container.GetRequiredService<Named, string>("alpha");
 		var other = await container.GetRequiredService<Named, string>("beta");
 		Assert.AreSame(first, same);
@@ -109,6 +111,11 @@ public class DocumentationFeaturesExample
 													 {
 														 s.AddTypeSync<Greeting>();
 														 s.AddTypeSync<Greeting>(Option.IfNotRegistered);
+														 s.AddTypeSync<Log<Any>>();
+														 Assert.IsTrue(s.IsRegistered<Log<Alpha>>());
+														 Assert.IsFalse(s.IsRegistered<Log<Alpha>, int>());
+														 s.AddTypeSync<Log<Alpha>>(Option.IfNotRegistered);
+														 Assert.AreEqual(expected: 2, s.Count);
 													 });
 		var count = 0;
 
@@ -311,14 +318,15 @@ public class DocumentationFeaturesExample
 	}
 
 	[TestMethod]
-	public async Task ScopeOverloadsHaveDifferentHandlerSetup()
+	public async Task BothScopeOverloadsConfigureInitializationHandler()
 	{
 		await using var container = Container.Create(_ => { });
 		var factory = await container.GetRequiredService<IServiceScopeFactory>();
 		await using var plain = factory.CreateScope();
 		await using var configured = factory.CreateScope(_ => { });
-		Assert.IsNull(plain.ServiceProvider.InitializationHandler);
-		Assert.IsNotNull(configured.ServiceProvider.InitializationHandler);
+		Assert.IsNotNull(container.InitializationHandler);
+		Assert.AreSame(container.InitializationHandler, plain.ServiceProvider.InitializationHandler);
+		Assert.AreSame(container.InitializationHandler, configured.ServiceProvider.InitializationHandler);
 	}
 
 	[TestMethod]

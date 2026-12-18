@@ -23,16 +23,19 @@ public readonly struct FactoryImplementation<TImplementation> where TImplementat
 
 	private readonly bool _synchronous;
 
-	public FactoryImplementation(IServiceCollection serviceCollection, InstanceScope instanceScope, bool synchronous)
+	public FactoryImplementation(IServiceCollection serviceCollection,
+								 InstanceScope instanceScope,
+								 bool synchronous,
+								 Option option = Option.Default)
 	{
 		_serviceCollection = serviceCollection;
 		_synchronous = synchronous;
 
-		var factory = _synchronous
-			? ImplementationSyncFactoryProvider<TImplementation, Empty>.Delegate()
-			: ImplementationAsyncFactoryProvider<TImplementation, Empty>.Delegate();
+		Func<Delegate> getFactory = synchronous
+			? ImplementationSyncFactoryProvider<TImplementation, Empty>.Delegate
+			: ImplementationAsyncFactoryProvider<TImplementation, Empty>.Delegate;
 
-		serviceCollection.Add(new ServiceEntry(TypeKey.ImplementationKey<TImplementation, Empty>(), instanceScope, factory));
+		serviceCollection.AddEntry(TypeKey.ImplementationKey<TImplementation, Empty>(), instanceScope, option, getFactory);
 	}
 
 	public FactoryImplementation<TImplementation> For<TService>(Option option = Option.Default) => Register<TService, Empty>(sharedWithin: null, option);
@@ -60,28 +63,11 @@ public readonly struct FactoryImplementation<TImplementation> where TImplementat
 
 	private FactoryImplementation<TImplementation> Register<TService, TArg>(SharedWithin? sharedWithin, Option option)
 	{
-		option.Validate(Option.IfNotRegistered | Option.DoNotDispose);
+		Func<Delegate> getFactory = _synchronous
+			? FactorySyncFactoryProvider<TImplementation, TService, TArg>.Delegate
+			: FactoryAsyncFactoryProvider<TImplementation, TService, TArg>.Delegate;
 
-		var key = TypeKey.ServiceKey<TService, TArg>();
-
-		if (option.Has(Option.IfNotRegistered) && _serviceCollection.IsRegistered(key))
-		{
-			return this;
-		}
-
-		var factory = _synchronous
-			? FactorySyncFactoryProvider<TImplementation, TService, TArg>.Delegate()
-			: FactoryAsyncFactoryProvider<TImplementation, TService, TArg>.Delegate();
-
-		var scope = sharedWithin switch
-					{
-						null                   => option.Has(Option.DoNotDispose) ? InstanceScope.Forwarding : InstanceScope.Transient,
-						SharedWithin.Container => option.Has(Option.DoNotDispose) ? InstanceScope.SingletonExternal : InstanceScope.Singleton,
-						SharedWithin.Scope     => option.Has(Option.DoNotDispose) ? InstanceScope.ScopedExternal : InstanceScope.Scoped,
-						_                      => throw Infra.Unmatched(sharedWithin)
-					};
-
-		_serviceCollection.Add(new ServiceEntry(key, scope, factory));
+		_serviceCollection.AddEntry(TypeKey.ServiceKey<TService, TArg>(), sharedWithin?.GetScope() ?? InstanceScope.Transient, option, getFactory);
 
 		return this;
 	}

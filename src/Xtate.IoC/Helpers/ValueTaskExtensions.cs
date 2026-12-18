@@ -16,7 +16,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #if !NET5_0_OR_GREATER
+#pragma warning disable IDE0130
 namespace System.Threading.Tasks;
+#pragma warning restore IDE0130
 
 [UsedImplicitly]
 internal static class ValueTaskExtensions

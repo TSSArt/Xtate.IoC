@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using ValueTuple = System.ValueTuple;
 
@@ -25,7 +26,7 @@ namespace Xtate.IoC;
 /// </summary>
 public class ScopedImplementationEntry : ImplementationEntry
 {
-	private object? _instance;
+	private volatile object? _instance;
 
 	/// <summary>
 	///     Initializes a new instance of the <see cref="ScopedImplementationEntry" /> class.
@@ -55,6 +56,20 @@ public class ScopedImplementationEntry : ImplementationEntry
 	/// <param name="factory">The factory delegate.</param>
 	/// <returns>A new instance of <see cref="ScopedImplementationEntry" />.</returns>
 	public override ImplementationEntry CreateNew(ServiceProvider serviceProvider, Delegate factory) => new ScopedImplementationEntry(serviceProvider, factory);
+
+	/// <inheritdoc />
+	protected override T? GetCreatedService<T, TArg>(TArg argument) where T : default
+	{
+		var instance = _instance;
+		var task = instance as Task<T?>;
+
+		if (task is null && instance is ConcurrentDictionary<ValueTuple<TArg>, Task<T?>> dictionary)
+		{
+			dictionary.TryGetValue(ValueTuple.Create(argument), out task);
+		}
+
+		return task is { Status: TaskStatus.RanToCompletion } ? task.Result : default;
+	}
 
 	/// <summary>
 	///     Executes the base factory delegate and returns the created instance.
@@ -130,17 +145,17 @@ public class ScopedImplementationEntry : ImplementationEntry
 	/// <returns>A task that represents the asynchronous operation. The task result contains the instance.</returns>
 	private Task<T?> ExecuteFactoryWithArg<T, TArg>(TArg argument)
 	{
-		if (_instance is not Dictionary<ValueTuple<TArg>, Task<T?>> dictionary)
+		if (_instance is not ConcurrentDictionary<ValueTuple<TArg>, Task<T?>> dictionary)
 		{
-			// ValueTuple<TArg> used instead of TArg as TKey type in Dictionary to support NULLs as key value
-			_instance = dictionary = [];
+			// Lookups can read other keys while the factory lock is held. Tuple keys allow null arguments.
+			_instance = dictionary = new ConcurrentDictionary<ValueTuple<TArg>, Task<T?>>(concurrencyLevel: 1, capacity: 3);
 		}
 
 		var key = ValueTuple.Create(argument);
 
 		if (!dictionary.TryGetValue(key, out var task))
 		{
-			dictionary.Add(key, FailedTask<T>.Instance);
+			dictionary[key] = FailedTask<T>.Instance;
 
 			try
 			{
@@ -148,7 +163,7 @@ public class ScopedImplementationEntry : ImplementationEntry
 			}
 			catch
 			{
-				dictionary.Remove(key);
+				dictionary.TryRemove(key, out _);
 
 				throw;
 			}

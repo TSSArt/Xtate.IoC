@@ -23,34 +23,28 @@ public readonly struct ServiceImplementation<TImplementation, TArg> where TImple
 
 	private readonly bool _synchronous;
 
-	public ServiceImplementation(IServiceCollection serviceCollection, InstanceScope instanceScope, bool synchronous)
+	public ServiceImplementation(IServiceCollection serviceCollection,
+								 InstanceScope instanceScope,
+								 bool synchronous,
+								 Option option = Option.Default)
 	{
 		_serviceCollection = serviceCollection;
 		_synchronous = synchronous;
 
-		var factory = _synchronous
-			? ImplementationSyncFactoryProvider<TImplementation, TArg>.Delegate()
-			: ImplementationAsyncFactoryProvider<TImplementation, TArg>.Delegate();
+		Func<Delegate> getFactory = synchronous
+			? ImplementationSyncFactoryProvider<TImplementation, TArg>.Delegate
+			: ImplementationAsyncFactoryProvider<TImplementation, TArg>.Delegate;
 
-		serviceCollection.Add(new ServiceEntry(TypeKey.ImplementationKey<TImplementation, TArg>(), instanceScope, factory));
+		serviceCollection.AddEntry(TypeKey.ImplementationKey<TImplementation, TArg>(), instanceScope, option, getFactory);
 	}
 
 	public ServiceImplementation<TImplementation, TArg> For<TService>(Option option = Option.Default)
 	{
-		option.Validate(Option.IfNotRegistered);
+		Func<Delegate> getFactory = _synchronous
+			? ForwardSyncFactoryProvider<TImplementation, TService, TArg>.Delegate
+			: ForwardAsyncFactoryProvider<TImplementation, TService, TArg>.Delegate;
 
-		var key = TypeKey.ServiceKey<TService, TArg>();
-
-		if (option.Has(Option.IfNotRegistered) && _serviceCollection.IsRegistered(key))
-		{
-			return this;
-		}
-
-		var factory = _synchronous
-			? ForwardSyncFactoryProvider<TImplementation, TService, TArg>.Delegate()
-			: ForwardAsyncFactoryProvider<TImplementation, TService, TArg>.Delegate();
-
-		_serviceCollection.Add(new ServiceEntry(key, InstanceScope.Forwarding, factory));
+		_serviceCollection.AddEntry(TypeKey.ServiceKey<TService, TArg>(), InstanceScope.Forwarding, option, getFactory);
 
 		return this;
 	}

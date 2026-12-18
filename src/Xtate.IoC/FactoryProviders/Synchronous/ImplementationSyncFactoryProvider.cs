@@ -27,12 +27,12 @@ internal static class ImplementationSyncFactoryProvider<T, TArg>
 		public static readonly Delegate DelegateField = ImplementationType.TypeOf<T>().IsGeneric ? Resolver.GetResolver : ClassSyncFactoryProvider<T, T>.GetServiceDelegate<TArg>();
 	}
 
-	private class Resolver : DelegateFactory
+	private class Resolver : DelegateFactory<T, TArg>
 	{
 		private static readonly Resolver Instance = new();
 
 		public override Delegate? GetDelegate<TResolved, TResolvedArg>() =>
-			StubType.IsMatch(typeof(T), typeof(TResolved)) && StubType.IsMatch(typeof(TArg), typeof(TResolvedArg))
+			IsMatch<TResolved, TResolvedArg>()
 				? ClassSyncFactoryProvider<TResolved, TResolved>.GetServiceDelegate<TResolvedArg>()
 				: null;
 

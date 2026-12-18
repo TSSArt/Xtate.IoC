@@ -18,6 +18,8 @@
 // Public fixtures are constructed through container reflection, including members unused by direct calls.
 // ReSharper disable MemberCanBePrivate.Global, ClassNeverInstantiated.Global, UnusedMember.Global, UnusedAutoPropertyAccessor.Global
 
+using System.Linq;
+
 namespace Xtate.IoC.Test;
 
 #pragma warning disable CA1822 // Mark members as static
@@ -31,6 +33,197 @@ public class FactoryProviderTest
 	public void Initialization()
 	{
 		_services = [];
+	}
+
+	[TestMethod]
+	public async Task ConstructorDependencyFailure_PreservesTheCauseAndAllowsRetry()
+	{
+		var failure = new InvalidOperationException("constructor dependency");
+		var dependency = new AsyncClass();
+		var calls = 0;
+		_services.AddTransient<AsyncClass>(_ => ++ calls == 1 ? throw failure : dependency);
+		_services.AddType<SyncClass>();
+		await using var provider = new Container(_services);
+
+		var error = await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await provider.GetRequiredService<SyncClass>());
+		Assert.AreSame(failure, error.InnerException);
+		Assert.AreSame(dependency, (await provider.GetRequiredService<SyncClass>()).Unknown);
+	}
+
+	[TestMethod]
+	public async Task RequiredMemberFailure_PreservesTheCauseAndAllowsRetry()
+	{
+		var failure = new InvalidOperationException("required member");
+		var dependency = new DepSyncClass();
+		var calls = 0;
+		_services.AddTransient<DepSyncClass>(_ => ++ calls == 1 ? throw failure : dependency);
+		_services.AddType<Sync2Class>();
+		await using var provider = new Container(_services);
+
+		var error = await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await provider.GetRequiredService<Sync2Class>());
+		Assert.AreSame(failure, error.InnerException);
+		Assert.AreSame(dependency, (await provider.GetRequiredService<Sync2Class>()).DepSyncClass);
+	}
+
+	[TestMethod]
+	public void SynchronousRegistration_RejectsAnAsyncOnlyStaticFactory()
+	{
+		Assert.ThrowsExactly<DependencyInjectionException>(() => _services.AddTypeSync<AsyncStaticFactoryClass>());
+		Assert.IsFalse(_services.IsRegistered<AsyncStaticFactoryClass>());
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task DefaultValueTypeDecorator_IsBoxedAsItsServiceInterface(bool synchronous)
+	{
+		_services.AddConstant<IComparable>(42);
+
+		if (synchronous)
+		{
+			_services.AddDecoratorSync<int>().For<IComparable>();
+		}
+		else
+		{
+			_services.AddDecorator<int>().For<IComparable>();
+		}
+
+		await using var provider = new Container(_services);
+		var result = synchronous ? provider.GetRequiredServiceSync<IComparable>() : await provider.GetRequiredService<IComparable>();
+		Assert.AreEqual(expected: 0, result);
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public void ClosedFactory_RejectsAConflictingGenericResult(bool synchronous)
+	{
+		var factory = ImplementationType.TypeOf<Factory<string>>();
+		Assert.ThrowsExactly<DependencyInjectionException>(() => factory.GetMethodInfo<IService<int>, string>(synchronous));
+		Assert.AreEqual(typeof(IService<string>), factory.GetMethodInfo<IService<string>, string>(synchronous).ReturnType);
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task GenericRegistrationGuardsFallbackInCollectionAndScope(bool inherited)
+	{
+		_services.AddTypeSync<Class<Any>>();
+
+		if (!inherited)
+		{
+			AddFallback(_services);
+		}
+
+		await using var parent = new Container(_services);
+		var scopes = parent.GetRequiredServiceSync<IServiceScopeFactory>();
+		await using var scope = inherited ? scopes.CreateScope(AddFallback) : scopes.CreateScope();
+
+		Assert.AreEqual(expected: 1, scope.ServiceProvider.GetServicesSync<Class<string>>().Count());
+
+		static void AddFallback(IServiceCollection services)
+		{
+			Assert.IsTrue(services.IsRegistered<Class<Any>>());
+			Assert.IsTrue(services.IsRegistered<Class<string>>());
+			Assert.IsFalse(services.IsRegistered<Class<string>, int>());
+			services.AddTypeSync<Class<string>>(Option.IfNotRegistered);
+		}
+	}
+
+	[TestMethod]
+	public async Task ConcreteRegistrationDoesNotBlockGenericFallback()
+	{
+		_services.AddType<Class<string>>();
+		Assert.IsFalse(_services.IsRegistered<Class<Any>>());
+
+		await using var parent = new Container(_services);
+		var scopes = parent.GetRequiredServiceSync<IServiceScopeFactory>();
+		await using var scope = scopes.CreateScope(services =>
+												   {
+													   Assert.IsFalse(services.IsRegistered<Class<Any>>());
+													   services.AddType<Class<Any>>(Option.IfNotRegistered);
+												   });
+
+		Assert.IsNotNull(await scope.ServiceProvider.GetRequiredService<Class<int>>());
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public async Task GenericFallbackSearchesPastANonMatchingParentRegistration(SharedWithin lifetime)
+	{
+		const Option options = Option.IfNotRegistered | Option.DoNotDispose;
+		_services.AddSharedTypeSync<Class<Integer>>(lifetime, options);
+		await using var root = new Container(_services);
+		var original = root.GetRequiredServiceSync<Class<int>>();
+		await using var child = root.GetRequiredServiceSync<IServiceScopeFactory>()
+									.CreateScope(services =>
+													 services.AddSharedTypeSync<Class<string>>(lifetime, options));
+		await using var grandchild = child.ServiceProvider.GetRequiredServiceSync<IServiceScopeFactory>()
+										  .CreateScope(services =>
+													   {
+														   Assert.IsTrue(services.IsRegistered<Class<int>>());
+														   Assert.IsTrue(services.IsRegistered<Class<string>>());
+														   Assert.IsFalse(services.IsRegistered<Class<DateTime>>());
+														   services.AddTypeSync<Class<int>>(Option.IfNotRegistered);
+													   });
+
+		var provider = grandchild.ServiceProvider;
+		Assert.AreSame(lifetime == SharedWithin.Container ? original : null, await provider.GetServiceIfCreated<Class<int>>());
+		var resolved = provider.GetServicesSync<Class<int>>().Single();
+		Assert.AreSame(resolved, provider.GetServiceIfCreatedSync<Class<int>>());
+		Assert.IsNull(await provider.GetServiceIfCreated<Class<long>>());
+	}
+
+	[TestMethod]
+	public void GenericRegistrationMatchesStubAndArgumentSignature()
+	{
+		_services.AddType<Class<Integer>, string, Any>();
+
+		Assert.IsTrue(_services.IsRegistered<Class<int>, string, long>());
+		Assert.IsFalse(_services.IsRegistered<Class<string>, string, long>());
+		Assert.IsFalse(_services.IsRegistered<Class<int>, long, string>());
+		Assert.IsFalse(_services.IsRegistered<Class<int>, string>());
+		Assert.IsFalse(_services.IsRegistered<Class<Any>, string, Any>());
+	}
+
+	[TestMethod]
+	public void GenericAliasesAndFactoryProductsMatchWithoutCreatingServices()
+	{
+		_services.AddImplementation<Implementation<Any>>().For<IService<Any>>();
+		_services.AddFactorySync<Factory<Any>>().For<IService<Any>, string>();
+
+		CheckRegistrations(services =>
+						   {
+							   Assert.IsTrue(services.IsRegistered<IService<Any>>());
+							   Assert.IsTrue(services.IsRegistered<IService<long>>());
+							   Assert.IsTrue(services.IsRegistered<IService<long>, string>());
+							   Assert.IsFalse(services.IsRegistered<IService<long>, int>());
+							   Assert.IsFalse(services.IsRegistered<Implementation<long>>());
+							   Assert.IsTrue(services.IsRegistered(TypeKey.ImplementationKey<Implementation<long>, ValueTuple>()));
+						   });
+	}
+
+	[TestMethod]
+	public void GenericDelegateRegistrationRequiresACompatibleDelegate()
+	{
+		_services.AddTransient<Class<Any>>(_ => new Class<Any>());
+		_services.AddTransient<Class<string>, object>((_, _) => new Class<string>());
+
+		CheckRegistrations(services =>
+						   {
+							   Assert.IsTrue(services.IsRegistered<Class<Any>>());
+							   Assert.IsFalse(services.IsRegistered<Class<int>>());
+							   Assert.IsTrue(services.IsRegistered<Class<string>, string>());
+							   Assert.IsFalse(services.IsRegistered<Class<string>, Any>());
+						   });
+	}
+
+	private void CheckRegistrations(Action<IServiceCollection> check)
+	{
+		check(_services);
+		using var parent = new Container(_services);
+		using var scope = parent.GetRequiredServiceSync<IServiceScopeFactory>().CreateScope(check);
 	}
 
 	[TestMethod]

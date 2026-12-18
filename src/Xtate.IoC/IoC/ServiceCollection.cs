@@ -19,8 +19,6 @@ namespace Xtate.IoC;
 
 public class ServiceCollection : IServiceCollection
 {
-	private readonly HashSet<TypeKey> _keys = [];
-
 	private readonly List<ServiceEntry> _registrations = [];
 
 #region Interface IEnumerable
@@ -43,13 +41,26 @@ public class ServiceCollection : IServiceCollection
 
 #region Interface IServiceCollection
 
-	public void Add(ServiceEntry serviceEntry)
-	{
-		_registrations.Add(serviceEntry);
-		_keys.Add(serviceEntry.Key);
-	}
+	public void Add(ServiceEntry serviceEntry) => _registrations.Add(serviceEntry);
 
-	public bool IsRegistered(TypeKey key) => _keys.Contains(key);
+	public bool IsRegistered(TypeKey key)
+	{
+		var requested = key as GenericTypeKey;
+
+		for (var i = _registrations.Count - 1; i >= 0; i --)
+		{
+			var entry = _registrations[i];
+
+			if (Equals(entry.Key, key) ||
+				(requested is not null && entry.Key is GenericTypeKey registered &&
+				 requested.DefinitionKey.Equals(registered.DefinitionKey) && requested.Matches(entry.Factory)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 #endregion
 

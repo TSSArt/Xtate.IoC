@@ -20,4 +20,42 @@ namespace Xtate.IoC;
 internal abstract class DelegateFactory
 {
 	public abstract Delegate? GetDelegate<T, TArg>();
+
+	protected abstract bool MatchesRequest<T, TArg>();
+
+	public static bool Matches<T, TArg>(Delegate factory)
+	{
+		// A request containing placeholders asks for that exact pattern, not one of its specializations.
+		if (factory is Func<DelegateFactory> resolver)
+		{
+			var registration = resolver();
+
+			return registration is DelegateFactory<T, TArg> ||
+				   (DelegateFactory<T, TArg>.IsResolved && registration.MatchesRequest<T, TArg>());
+		}
+
+		// Delegate variance can otherwise turn an object argument into a match for Any.
+		return IsCompatible<T, TArg>(factory, !DelegateFactory<T, TArg>.IsResolved);
+	}
+
+	public static bool IsCompatible<T, TArg>(Delegate factory, bool exact = false)
+	{
+		var exactType = exact ? factory.GetType() : null;
+
+		return MatchesSignature<Func<IServiceProvider, TArg, ValueTask<T?>>>(factory, exactType) ||
+			   MatchesSignature<Func<IServiceProvider, TArg, T?>>(factory, exactType) ||
+			   MatchesSignature<Func<IServiceProvider, T, TArg, ValueTask<T?>>>(factory, exactType) ||
+			   MatchesSignature<Func<IServiceProvider, T, TArg, T?>>(factory, exactType);
+
+		static bool MatchesSignature<TDelegate>(Delegate factory, Type? exactType) where TDelegate : Delegate => exactType is null ? factory is TDelegate : exactType == typeof(TDelegate);
+	}
+}
+
+internal abstract class DelegateFactory<TService, TArg> : DelegateFactory
+{
+	public static bool IsResolved { get; } = StubType.IsResolvedType(typeof(TService)) && StubType.IsResolvedType(typeof(TArg));
+
+	protected sealed override bool MatchesRequest<TResolved, TResolvedArg>() => IsMatch<TResolved, TResolvedArg>();
+
+	public static bool IsMatch<TResolved, TResolvedArg>() => StubType.IsMatch(typeof(TService), typeof(TResolved)) && StubType.IsMatch(typeof(TArg), typeof(TResolvedArg));
 }

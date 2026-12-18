@@ -50,7 +50,7 @@ internal class ForwardSyncFactoryProvider<TImplementation, TService, TArg> : Fac
 		public static readonly Delegate DelegateField = GetDelegate();
 	}
 
-	private class Resolver : DelegateFactory
+	private class Resolver : DelegateFactory<TService, TArg>
 	{
 		private static readonly Resolver Instance = new();
 
@@ -66,12 +66,7 @@ internal class ForwardSyncFactoryProvider<TImplementation, TService, TArg> : Fac
 
 		private static Delegate? GetResolvedDelegate()
 		{
-			if (!StubType.IsMatch(typeof(TService), typeof(TResolved)))
-			{
-				return null;
-			}
-
-			if (!StubType.IsMatch(typeof(TArg), typeof(TResolvedArg)))
+			if (!Resolver.IsMatch<TResolved, TResolvedArg>())
 			{
 				return null;
 			}

@@ -15,11 +15,41 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Moq;
+
 namespace Xtate.IoC.Test;
 
 [TestClass]
 public class ServiceProviderConstructionTest
 {
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task ChildScopeWaitsForInitializationAndReportsResolution(bool configure)
+	{
+		var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var service = new Mock<IAsyncInitialization>();
+		service.Setup(instance => instance.InitializeAsync()).Returns(new ValueTask(release.Task));
+		var actions = new Mock<IServiceProviderActions>();
+
+		await using var parent = Container.Create(services =>
+												  {
+													  services.AddConstant(service.Object);
+													  services.AddConstant(actions.Object);
+												  });
+		var scopes = parent.GetRequiredServiceSync<IServiceScopeFactory>();
+		actions.Invocations.Clear();
+		await using var scope = configure ? scopes.CreateScope(static _ => { }) : scopes.CreateScope();
+		var resolving = scope.ServiceProvider.GetRequiredService<IAsyncInitialization>();
+
+		Assert.IsFalse(resolving.IsCompleted);
+		release.SetResult(true);
+		Assert.AreSame(service.Object, await resolving);
+		service.Verify(instance => instance.InitializeAsync(), Times.Once);
+		actions.Verify(callback => callback.RegisterServices(0), Times.Once);
+		actions.Verify(callback => callback.Event(ActionsEventType.ServiceRequested, ref It.Ref<ActionsContext>.IsAny), Times.Once);
+	}
+
 	[TestMethod]
 	[DataRow(false, false)]
 	[DataRow(false, true)]

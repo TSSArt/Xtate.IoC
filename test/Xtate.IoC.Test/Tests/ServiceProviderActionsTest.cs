@@ -23,6 +23,92 @@ namespace Xtate.IoC.Test;
 public class ServiceProviderActionsTest
 {
 	[TestMethod]
+	public async Task ThrowingRequestRunningCallback_ReportsTheSameFailureToTheCallerAndErrorCallback()
+	{
+		var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var failure = new InvalidOperationException("request running");
+		Exception? reported = null;
+		var actions = new Mock<IServiceProviderActions>();
+		actions.Setup(a => a.Event(ActionsEventType.ServiceRequestRunning, ref It.Ref<ActionsContext>.IsAny)).Throws(failure);
+		actions.Setup(a => a.Event(ActionsEventType.ServiceRequestError, ref It.Ref<ActionsContext>.IsAny))
+			   .Callback((ActionsEventType _, ref ActionsContext context) => { reported = context.Exception; });
+
+		await using var provider = Container.Create(services =>
+													{
+														services.AddConstant(actions.Object);
+														services.AddForwarding<string>(_ => new ValueTask<string>(completion.Task));
+													});
+
+		var request = provider.GetService<string>();
+		completion.SetResult("value");
+		var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await request);
+		Assert.AreSame(failure, error);
+		Assert.AreSame(failure, reported);
+	}
+
+	[TestMethod]
+	public async Task PendingFactory_UsesTheRequestingScopesInitializationHandler()
+	{
+		var factory = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var instance = new object();
+		var handler = new Mock<IInitializationHandler>();
+		handler.Setup(h => h.Initialize(instance)).Returns(true);
+		handler.Setup(h => h.InitializeAsync(instance)).Callback(() => started.SetResult(true)).Returns(new ValueTask(release.Task));
+
+		await using var provider = Container.Create(services => services.AddTransient<object>(_ => new ValueTask<object>(factory.Task)));
+		await using var child = provider.GetRequiredServiceSync<IServiceScopeFactory>().CreateScope(services => services.AddConstant(handler.Object));
+		var request = child.ServiceProvider.GetRequiredService<object>().AsTask();
+		Assert.IsFalse(request.IsCompleted);
+		factory.SetResult(instance);
+
+		try
+		{
+			Assert.AreSame(started.Task, await Task.WhenAny(started.Task, request));
+			Assert.IsFalse(request.IsCompleted);
+		}
+		finally
+		{
+			release.SetResult(true);
+		}
+
+		Assert.AreSame(instance, await request);
+		handler.Verify(h => h.InitializeAsync(instance), Times.Once);
+	}
+
+	[TestMethod]
+	public void SynchronousRequest_UnwindsNestedActionsInReverseOrder()
+	{
+		var events = new List<(string, ActionsEventType)>();
+		using var provider = Container.Create(services =>
+											  {
+												  services.AddConstant(CreateActions("outer"));
+												  services.AddConstant(CreateActions("inner"));
+												  services.AddTransient<string>(_ => "value");
+											  });
+
+		_ = provider.GetRequiredServiceSync<string>();
+		CollectionAssert.AreEqual(
+			new[]
+			{
+				("outer", ActionsEventType.ServiceRequesting), ("inner", ActionsEventType.ServiceRequesting),
+				("outer", ActionsEventType.FactoryCalling), ("inner", ActionsEventType.FactoryCalling),
+				("inner", ActionsEventType.FactoryCalled), ("outer", ActionsEventType.FactoryCalled),
+				("inner", ActionsEventType.ServiceRequested), ("outer", ActionsEventType.ServiceRequested)
+			}, events);
+
+		IServiceProviderActions CreateActions(string name)
+		{
+			var actions = new Mock<IServiceProviderActions>();
+			actions.Setup(a => a.Event(It.IsAny<ActionsEventType>(), ref It.Ref<ActionsContext>.IsAny))
+				   .Callback((ActionsEventType type, ref ActionsContext _) => events.Add((name, type)));
+
+			return actions.Object;
+		}
+	}
+
+	[TestMethod]
 	public async Task RegisterServiceProviderActions_ShouldRegisterAndResolveServicesCorrectly()
 	{
 		// Arrange

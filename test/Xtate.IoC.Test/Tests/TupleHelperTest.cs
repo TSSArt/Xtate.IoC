@@ -21,6 +21,36 @@ namespace Xtate.IoC.Test;
 public class TupleHelperTest
 {
 	[TestMethod]
+	public void WholeTuple_IsMatchedWithoutRebuildingOrReorderingItsElements()
+	{
+		Check(ValueTuple.Create(1));
+		Check((1, 2));
+		Check((1, 2, 3));
+		Check((1, 2, 3, 4));
+		Check((1, 2, 3, 4, 5));
+		Check((1, 2, 3, 4, 5, 6));
+		Check((1, 2, 3, 4, 5, 6, 7));
+		Check((1, 2, 3, 4, 5, 6, 7, 8));
+
+		static void Check<T>(T tuple) where T : struct
+		{
+			var parameter = Expression.Parameter(typeof(T));
+			Assert.IsTrue(TupleHelper.IsMatch<T>(typeof(T)));
+			Assert.IsTrue(TupleHelper.TryMatch(typeof(T), ref tuple, out var value));
+			Assert.AreEqual(tuple, value);
+			Assert.AreSame(parameter, TupleHelper.TryBuild<T>(typeof(T), parameter));
+		}
+	}
+
+	[TestMethod]
+	public void NestedSingleElementTuple_CanBeRequestedAsOneArgument()
+	{
+		var tuple = (ValueTuple.Create(42), "name");
+		Assert.IsTrue(TupleHelper.TryMatch(ref tuple, out ValueTuple<int> value));
+		Assert.AreEqual(expected: 42, value.Item1);
+	}
+
+	[TestMethod]
 	public void GenericUnwrap1Test()
 	{
 		// Arrange

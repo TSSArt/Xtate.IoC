@@ -23,6 +23,55 @@ namespace Xtate.IoC.Test;
 public class ImplementationEntryTest
 {
 	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
+	public async Task SharedNullResult_IsCachedAndSkipsTheDecorator(SharedWithin lifetime)
+	{
+		var calls = 0;
+		await using var provider = Container.Create(services =>
+													{
+														services.AddShared<string?>(
+															lifetime, _ =>
+																	  {
+																		  calls ++;
+
+																		  return null;
+																	  });
+														services.AddTransientDecorator<string>((_, value) => value + " decorated");
+													});
+
+		Assert.IsNull(provider.GetServiceSync<string>());
+		Assert.IsNull(await provider.GetService<string>());
+		Assert.AreEqual(expected: 1, calls);
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task PendingNullResult_SkipsTheDecorator(bool asynchronous)
+	{
+		var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+		await using var provider = Container.Create(services =>
+													{
+														services.AddTransient<string?>(_ => new ValueTask<string?>(completion.Task));
+
+														if (asynchronous)
+														{
+															services.AddTransientDecorator<string>((_, value) => new ValueTask<string>(value + " decorated"));
+														}
+														else
+														{
+															services.AddTransientDecorator<string>((_, value) => value + " decorated");
+														}
+													});
+
+		var request = provider.GetService<string>();
+		Assert.IsFalse(request.IsCompleted);
+		completion.SetResult(null);
+		Assert.IsNull(await request);
+	}
+
+	[TestMethod]
 	public async Task CustomInitRequiredServiceTest()
 	{
 		// Arrange

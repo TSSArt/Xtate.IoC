@@ -24,6 +24,28 @@ namespace Xtate.IoC.Test;
 public class ResourcesThreadCultureTest
 {
 	[TestMethod]
+	[DoNotParallelize]
+	public void ExplicitResourceCulture_OverridesThreadLanguageAndNumberFormatting()
+	{
+		var previousResourceCulture = Resources.Culture;
+		var previousUiCulture = Thread.CurrentThread.CurrentUICulture;
+
+		try
+		{
+			Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
+			Resources.Culture = new CultureInfo("fr-FR");
+
+			Assert.AreEqual(expected: "Le service [ResourcesThreadCultureTest.ServiceX] est manquant dans le conteneur", Resources.Exception_ServiceMissedInContainer(typeof(ServiceX)));
+			Assert.AreEqual(expected: "Valeur non correspondante (double:1,5)", Resources.Exception_AssertUnmatched(typeof(double), value: 1.5));
+		}
+		finally
+		{
+			Resources.Culture = previousResourceCulture;
+			Thread.CurrentThread.CurrentUICulture = previousUiCulture;
+		}
+	}
+
+	[TestMethod]
 	public void French_Resources_ShouldRespect_Thread_CurrentUICulture()
 	{
 		var prevUi = Thread.CurrentThread.CurrentUICulture;

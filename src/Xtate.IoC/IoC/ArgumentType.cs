@@ -125,7 +125,7 @@ internal readonly struct ArgumentType : IFormattable
 
 	public static ArgumentType TypeOf<T>() => Container<T>.Instance;
 
-	public override string ToString() => ToString(format: null, formatProvider: CultureInfo.CurrentCulture);
+	public override string ToString() => ToString(format: null, CultureInfo.CurrentCulture);
 
 	private static class Container<T>
 	{

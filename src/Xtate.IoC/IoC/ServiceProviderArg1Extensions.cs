@@ -26,12 +26,17 @@ public static class ServiceProviderArg1Extensions
 
 		public ValueTask<T?> GetService<T, TArg>(TArg arg) => serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>())?.GetService<T, TArg>(arg) ?? default;
 
+		public ValueTask<T?> GetServiceIfCreated<T, TArg>(TArg arg) where T : class =>
+			serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>())?.GetServiceIfCreated<T, TArg>(arg) ?? default;
+
 		public T GetRequiredServiceSync<T, TArg>(TArg arg) where T : notnull =>
 			serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>()) is { } entry
 				? entry.GetRequiredServiceSync<T, TArg>(arg)
 				: throw MissedServiceException.Create<T, TArg>();
 
 		public T? GetServiceSync<T, TArg>(TArg arg) => serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>()) is { } entry ? entry.GetServiceSync<T, TArg>(arg) : default;
+
+		public T? GetServiceIfCreatedSync<T, TArg>(TArg arg) where T : class => serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>())?.GetServiceIfCreatedSync<T, TArg>(arg);
 
 		public IAsyncEnumerable<T> GetServices<T, TArg>(TArg arg) where T : notnull =>
 			serviceProvider.GetImplementationEntry(TypeKey.ServiceKeyFast<T, TArg>())?.GetServices<T, TArg>(arg) ?? IAsyncEnumerable<T>.Empty;

@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using ValueTuple = System.ValueTuple;
 
@@ -57,6 +58,21 @@ public class SingletonImplementationEntry : ImplementationEntry
 	/// <param name="factory">The factory delegate.</param>
 	/// <returns>A new instance of <see cref="SingletonImplementationEntry" />.</returns>
 	public override ImplementationEntry CreateNew(ServiceProvider serviceProvider, Delegate factory) => new SingletonImplementationEntry(serviceProvider, factory);
+
+	/// <inheritdoc />
+	protected override T? GetCreatedService<T, TArg>(TArg argument) where T : default
+	{
+		// ReSharper disable once InconsistentlySynchronizedField
+		var instance = _singletonContainer.Instance;
+		var task = instance as Task<T?>;
+
+		if (task is null && instance is ConcurrentDictionary<ValueTuple<TArg>, Task<T?>> dictionary)
+		{
+			dictionary.TryGetValue(ValueTuple.Create(argument), out task);
+		}
+
+		return task is { Status: TaskStatus.RanToCompletion } ? task.Result : default;
+	}
 
 	/// <summary>
 	///     Executes the base factory delegate and returns the created instance.
@@ -132,17 +148,17 @@ public class SingletonImplementationEntry : ImplementationEntry
 	/// <returns>A task representing the asynchronous operation, with the created instance as the result.</returns>
 	private Task<T?> ExecuteFactoryWithArg<T, TArg>(TArg argument)
 	{
-		// ValueTuple<TArg> used instead of TArg as TKey type in Dictionary to support NULLs as key value
-		if (_singletonContainer.Instance is not Dictionary<ValueTuple<TArg>, Task<T?>> dictionary)
+		if (_singletonContainer.Instance is not ConcurrentDictionary<ValueTuple<TArg>, Task<T?>> dictionary)
 		{
-			_singletonContainer.Instance = dictionary = [];
+			// Lookups can read other keys while the factory lock is held. Tuple keys allow null arguments.
+			_singletonContainer.Instance = dictionary = new ConcurrentDictionary<ValueTuple<TArg>, Task<T?>>(concurrencyLevel: 1, capacity: 3);
 		}
 
 		var key = ValueTuple.Create(argument);
 
 		if (!dictionary.TryGetValue(key, out var task))
 		{
-			dictionary.Add(key, FailedTask<T>.Instance);
+			dictionary[key] = FailedTask<T>.Instance;
 
 			try
 			{
@@ -150,7 +166,7 @@ public class SingletonImplementationEntry : ImplementationEntry
 			}
 			catch
 			{
-				dictionary.Remove(key);
+				dictionary.TryRemove(key, out _);
 
 				throw;
 			}
@@ -166,7 +182,7 @@ public class SingletonImplementationEntry : ImplementationEntry
 	/// </summary>
 	private sealed class SingletonContainer
 	{
-		public object? Instance;
+		public volatile object? Instance;
 	}
 
 	private static class FailedTask<T>

@@ -29,10 +29,16 @@ public static class ServiceProviderArg3Extensions
 
 		public ValueTask<T?> GetService<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) => serviceProvider.GetService<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
 
+		public ValueTask<T?> GetServiceIfCreated<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) where T : class =>
+			serviceProvider.GetServiceIfCreated<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
+
 		public T GetRequiredServiceSync<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) where T : notnull =>
 			serviceProvider.GetRequiredServiceSync<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
 
 		public T? GetServiceSync<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) => serviceProvider.GetServiceSync<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
+
+		public T? GetServiceIfCreatedSync<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) where T : class =>
+			serviceProvider.GetServiceIfCreatedSync<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
 
 		public IAsyncEnumerable<T> GetServices<T, TArg1, TArg2, TArg3>(TArg1 arg1, TArg2 arg2, TArg3 arg3) where T : notnull =>
 			serviceProvider.GetServices<T, (TArg1, TArg2, TArg3)>((arg1, arg2, arg3));
