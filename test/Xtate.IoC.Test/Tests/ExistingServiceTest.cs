@@ -26,6 +26,42 @@ public class ExistingServiceTest
 	[TestMethod]
 	[DataRow(SharedWithin.Scope)]
 	[DataRow(SharedWithin.Container)]
+	public async Task LookupUsesTheResolvedAliasScopeAndArgument(SharedWithin lifetime)
+	{
+		await using var container = Container.Create(services =>
+														 services.AddSharedImplementationSync<Worker, string>(lifetime).For<IWorker>().For<Worker>());
+		await using var child = container.GetRequiredServiceSync<IServiceScopeFactory>().CreateScope();
+		var provider = child.ServiceProvider;
+
+		Assert.IsNull(await provider.GetServiceIfCreated<IWorker, string>("first"));
+		var worker = provider.GetRequiredServiceSync<IWorker, string>("first");
+		Assert.AreSame(worker, await provider.GetServiceIfCreated<IWorker, string>("first"));
+		Assert.AreSame(worker, provider.GetServiceIfCreatedSync<IWorker, string>("first"));
+		Assert.IsNull(provider.GetServiceIfCreatedSync<IWorker, string>("second"));
+		Assert.AreSame(lifetime == SharedWithin.Container ? worker : null, await container.GetServiceIfCreated<IWorker, string>("first"));
+
+		Assert.IsNull(provider.GetServiceIfCreatedSync<Worker, string>("first"));
+		Assert.AreSame(worker, provider.GetRequiredServiceSync<Worker, string>("first"));
+		Assert.AreSame(worker, provider.GetServiceIfCreatedSync<Worker, string>("first"));
+	}
+
+	[TestMethod]
+	public async Task AliasLookupUsesNormalInitializationWithoutCallingTheFactoryAgain()
+	{
+		await using var container = Container.Create(services =>
+														 services.AddSharedImplementation<AsyncWorker>(SharedWithin.Scope).For<IAsyncInitialization>());
+
+		Assert.IsNull(await container.GetServiceIfCreated<IAsyncInitialization>());
+		var worker = (AsyncWorker)await container.GetRequiredService<IAsyncInitialization>();
+		var calls = worker.Calls;
+		Assert.AreSame(worker, await container.GetServiceIfCreated<IAsyncInitialization>());
+		Assert.AreEqual(calls + 1, worker.Calls);
+		Assert.ThrowsExactly<DependencyInjectionException>(() => container.GetServiceIfCreatedSync<IAsyncInitialization>());
+	}
+
+	[TestMethod]
+	[DataRow(SharedWithin.Scope)]
+	[DataRow(SharedWithin.Container)]
 	public async Task EntryLookupUsesTheFactoryArgumentAndRespectsDisposal(SharedWithin lifetime)
 	{
 		ImplementationEntry entry;
@@ -353,6 +389,29 @@ public class ExistingServiceTest
 		handler.Verify(h => h.InitializeAsync(value), Times.Once);
 		actions.Verify(a => a.Event(ActionsEventType.ServiceRequested, ref It.Ref<ActionsContext>.IsAny), Times.Exactly(2));
 		actions.Verify(a => a.Event(ActionsEventType.FactoryCalling, ref It.Ref<ActionsContext>.IsAny), Times.Never);
+	}
+
+	private interface IWorker;
+
+	private sealed class Worker(string name) : IWorker
+	{
+		public string Name { get; } = name;
+	}
+
+	private sealed class AsyncWorker : IAsyncInitialization
+	{
+		public int Calls { get; private set; }
+
+	#region Interface IAsyncInitialization
+
+		public ValueTask InitializeAsync()
+		{
+			Calls ++;
+
+			return default;
+		}
+
+	#endregion
 	}
 
 	private sealed class InitializingWorker : IAsyncInitialization

@@ -131,6 +131,23 @@ public class FactoryProviderTest
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task LookupThroughGenericAliasReadsOnlyTheMatchingImplementation(bool synchronous)
+	{
+		var registration = synchronous
+			? _services.AddSharedImplementationSync<Implementation<Any>>(SharedWithin.Scope)
+			: _services.AddSharedImplementation<Implementation<Any>>(SharedWithin.Scope);
+		registration.For<IService<Any>>();
+		await using var container = new Container(_services);
+
+		var instance = await container.GetRequiredService<IService<int>>();
+		Assert.AreSame(instance, container.GetServiceIfCreatedSync<IService<int>>());
+		Assert.AreSame(instance, await container.GetServiceIfCreated<IService<int>>());
+		Assert.IsNull(await container.GetServiceIfCreated<IService<long>>());
+	}
+
+	[TestMethod]
 	public async Task ConcreteRegistrationDoesNotBlockGenericFallback()
 	{
 		_services.AddType<Class<string>>();

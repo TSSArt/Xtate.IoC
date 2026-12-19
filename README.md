@@ -100,10 +100,23 @@ var worker = await provider.GetServiceIfCreated<Worker>();
 var cached = provider.GetServiceIfCreatedSync<Worker>();
 ```
 
-Both methods read the cached factory result for a direct scoped or singleton registration. They never start the
-factory or wait for it. They return null if the factory has no successful result, the scope is disposed, or the
-selected registration is transient or forwarding (including constants and aliases created with `.For<TService>()`).
-Use the same arguments as the original request. These methods support reference types.
+Both methods read a cached scoped or singleton instance without starting or waiting for its factory.
+Aliases registered with `AddSharedImplementation` or `AddSharedImplementationSync` share one implementation.
+Each alias caches its own result after its first successful resolution with the given arguments.
+If `IfNotRegistered` skips the implementation registration, new aliases forward to the existing implementation
+without caching a result of their own.
+
+```csharp
+services.AddSharedImplementation<Worker>(SharedWithin.Scope).For<IWorker>().For<IReporter>();
+// After building the provider:
+var worker = await provider.GetRequiredService<IWorker>();
+var cached = await provider.GetServiceIfCreated<IWorker>(); // Same instance as worker.
+var reporter = await provider.GetServiceIfCreated<IReporter>(); // null until IReporter is resolved.
+```
+
+Lookups return null for an incomplete or unsuccessful factory, a disposed scope, transient services,
+`AddForwarding` delegates and constants. With `AddSharedFactory`, the product needs its own shared lifetime
+on `.For<TService>(...)`. Use the same arguments as the original request. These methods support reference types.
 
 A cache hit follows the requesting scope's normal initialization rules on every call. The async method awaits
 initialization and propagates failures. The sync method throws `DependencyInjectionException` if the instance

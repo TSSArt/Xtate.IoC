@@ -107,8 +107,8 @@ public class RegistrationOptionsTest
 		{
 			service = await container.GetRequiredService<DisposableService>();
 			Assert.AreSame(service, await container.GetRequiredService<IDisposable>());
-			Assert.IsNull(await container.GetServiceIfCreated<DisposableService>());
-			Assert.IsNull(container.GetServiceIfCreatedSync<IDisposable>());
+			Assert.AreSame(service, await container.GetServiceIfCreated<DisposableService>());
+			Assert.AreSame(service, container.GetServiceIfCreatedSync<IDisposable>());
 		}
 
 		Assert.IsFalse(service.Disposed);
@@ -159,6 +159,45 @@ public class RegistrationOptionsTest
 		}
 
 		Assert.IsFalse(service.Disposed);
+	}
+
+	[TestMethod]
+	public void SkippedSharedRegistrationDoesNotCacheATransientImplementation()
+	{
+		using var container = Container.Create(services =>
+											   {
+												   services.AddImplementationSync<DisposableService>();
+												   services.AddSharedImplementationSync<DisposableService>(SharedWithin.Container, Fallback).For<IDisposable>();
+											   });
+
+		var first = container.GetRequiredServiceSync<IDisposable>();
+		Assert.IsNull(container.GetServiceIfCreatedSync<IDisposable>());
+		Assert.AreNotSame(first, container.GetRequiredServiceSync<IDisposable>());
+	}
+
+	[TestMethod]
+	public async Task LookupDoesNotInvokeForwardingOrReturnTransientProductsOfSharedFactories()
+	{
+		var calls = 0;
+		await using var container = Container.Create(services =>
+													 {
+														 services.AddSharedFactorySync<DisposableFactory>(SharedWithin.Scope).For<Product>();
+														 services.AddForwarding<IDisposable>(provider =>
+																							 {
+																								 calls ++;
+
+																								 return provider.GetRequiredServiceSync<Product>();
+																							 });
+														 services.AddImplementationSync<DisposableService>().For<DisposableService>();
+													 });
+
+		container.GetRequiredServiceSync<Product>();
+		container.GetRequiredServiceSync<DisposableService>();
+		Assert.IsNull(await container.GetServiceIfCreated<Product>());
+		Assert.IsNull(container.GetServiceIfCreatedSync<DisposableService>());
+		Assert.IsNull(await container.GetServiceIfCreated<IDisposable>());
+		Assert.IsNull(container.GetServiceIfCreatedSync<IDisposable>());
+		Assert.AreEqual(expected: 0, calls);
 	}
 
 	[TestMethod]

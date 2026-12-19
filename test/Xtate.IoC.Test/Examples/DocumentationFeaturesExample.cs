@@ -82,8 +82,11 @@ public class DocumentationFeaturesExample
 														  .For<IGreeting>()
 														  .For<IMessage>());
 		var greeting = await container.GetRequiredService<IGreeting>();
+		Assert.AreSame(greeting, await container.GetServiceIfCreated<IGreeting>());
+		Assert.IsNull(container.GetServiceIfCreatedSync<IMessage>());
 		var message = await container.GetRequiredService<IMessage>();
 		Assert.AreSame<object>(greeting, message);
+		Assert.AreSame(message, container.GetServiceIfCreatedSync<IMessage>());
 
 	#endregion
 	}

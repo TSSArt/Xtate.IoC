@@ -34,7 +34,7 @@ public static class ServiceCollectionExtensions
 	{
 		internal void AddEntry(TypeKey serviceKey, InstanceScope instanceScope, Delegate factory) => services.Add(new ServiceEntry(serviceKey, instanceScope, factory));
 
-		internal void AddEntry(TypeKey serviceKey,
+		internal bool AddEntry(TypeKey serviceKey,
 							   InstanceScope instanceScope,
 							   Option option,
 							   Delegate factory)
@@ -43,7 +43,7 @@ public static class ServiceCollectionExtensions
 
 			if (option.Has(Option.IfNotRegistered) && services.IsRegistered(serviceKey))
 			{
-				return;
+				return false;
 			}
 
 			if (option.Has(Option.DoNotDispose))
@@ -59,6 +59,8 @@ public static class ServiceCollectionExtensions
 
 			// Build the factory only after the registration has passed the option checks.
 			services.AddEntry(serviceKey, instanceScope, factory is Func<Delegate> getFactory ? getFactory() : factory);
+
+			return true;
 		}
 
 		public void AddModule<TModule>() where TModule : IModule, new()

@@ -19,6 +19,8 @@ namespace Xtate.IoC;
 
 public readonly struct ServiceImplementation<TImplementation, TArg> where TImplementation : notnull
 {
+	private readonly InstanceScope _instanceScope;
+
 	private readonly IServiceCollection _serviceCollection;
 
 	private readonly bool _synchronous;
@@ -35,16 +37,24 @@ public readonly struct ServiceImplementation<TImplementation, TArg> where TImple
 			? ImplementationSyncFactoryProvider<TImplementation, TArg>.Delegate
 			: ImplementationAsyncFactoryProvider<TImplementation, TArg>.Delegate;
 
-		serviceCollection.AddEntry(TypeKey.ImplementationKey<TImplementation, TArg>(), instanceScope, option, getFactory);
+		var added = serviceCollection.AddEntry(TypeKey.ImplementationKey<TImplementation, TArg>(), instanceScope, option, getFactory);
+		_instanceScope = added ? instanceScope : InstanceScope.Forwarding;
 	}
 
 	public ServiceImplementation<TImplementation, TArg> For<TService>(Option option = Option.Default)
 	{
+		option.Validate(Option.IfNotRegistered);
+
+		if (_instanceScope != InstanceScope.Forwarding)
+		{
+			option |= Option.DoNotDispose;
+		}
+
 		Func<Delegate> getFactory = _synchronous
 			? ForwardSyncFactoryProvider<TImplementation, TService, TArg>.Delegate
 			: ForwardAsyncFactoryProvider<TImplementation, TService, TArg>.Delegate;
 
-		_serviceCollection.AddEntry(TypeKey.ServiceKey<TService, TArg>(), InstanceScope.Forwarding, option, getFactory);
+		_serviceCollection.AddEntry(TypeKey.ServiceKey<TService, TArg>(), _instanceScope, option, getFactory);
 
 		return this;
 	}
