@@ -333,7 +333,7 @@ public class DocumentationFeaturesExample
 	}
 
 	[TestMethod]
-	public async Task SingletonUsesFirstResolutionContext()
+	public async Task SingletonUsesTheProviderItIsRegisteredIn()
 	{
 		await using var container = Container.Create(s =>
 													 {
@@ -345,7 +345,7 @@ public class DocumentationFeaturesExample
 		var first = await child.ServiceProvider.GetRequiredService<Named>();
 		var root = await container.GetRequiredService<Named>();
 		Assert.AreSame(first, root);
-		Assert.AreEqual(expected: "child", root.Name);
+		Assert.AreEqual(expected: "root", root.Name);
 	}
 
 	[TestMethod]

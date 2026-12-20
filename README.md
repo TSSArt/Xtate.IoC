@@ -154,7 +154,9 @@ Each method has sync and async variants (`AddTypeSync`, `AddSharedTypeSync`, etc
 Public enum `InstanceScope` drives behavior:
 - `Transient`: New instance per resolution, tracked for disposal in current provider.
 - `Scoped` / `ScopedExternal`: Instance shared within a scope, owned vs externally owned.
-- `Singleton` / `SingletonExternal`: Shared across container lifetime, owned vs externally owned.
+- `Singleton` / `SingletonExternal`: Shared across container lifetime, owned vs externally owned. The instance takes its
+  dependencies from the provider it is registered in, whichever scope asks for it first: a service registered only in a
+  child scope is not available to it.
 - `Forwarding`: Delegates to another source or returns a constant; no new ownership.
 External variants avoid disposing instances the container did not create.
 
@@ -187,6 +189,7 @@ services.AddDecorator<CachingLogic>().For<IMyLogic>();
 // Resolution order: CachingLogic -> LoggingLogic -> Core Implementation
 ```
 Decorators respect target lifetime; a shared decorator over a singleton yields one decorated chain instance.
+A singleton decorator resolves the service it wraps through the provider where the decorator was registered, even when a child scope requests it first.
 
 ## Factories
 `GetServices<T>()` and `GetServicesSync<T>()` return lazy enumerations: service creation starts on MoveNextAsync/MoveNext, so no zero-argument Func wrapper is needed. IEnumerable<T> and IAsyncEnumerable<T> can be injected directly.

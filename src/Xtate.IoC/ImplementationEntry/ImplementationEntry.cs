@@ -280,7 +280,7 @@ public abstract class ImplementationEntry
 				? WithActions<T, TArg>(eventType, argument, actionsArray, index, ifCreated)
 				: eventType is ActionsEventType.ServiceRequest
 					? GetServiceNoActions<T, TArg>(argument, ifCreated)
-					: ExecuteFactoryNoActions<T, TArg>(argument);
+					: FactoryEntry.ExecuteFactoryNoActions<T, TArg>(argument);
 
 			if (valueTask.IsCompleted)
 			{
@@ -419,7 +419,7 @@ public abstract class ImplementationEntry
 				? SyncWithActions<T, TArg>(eventType, argument, actionsArray, index, ifCreated)
 				: eventType is ActionsEventType.ServiceRequest
 					? GetServiceSyncNoActions<T, TArg>(argument, ifCreated)
-					: ExecuteFactorySyncNoActions<T, TArg>(argument);
+					: FactoryEntry.ExecuteFactorySyncNoActions<T, TArg>(argument);
 
 			CallEvent(actions, eventType | ActionsEventType.Exit, ref context);
 
@@ -498,12 +498,17 @@ public abstract class ImplementationEntry
 	protected virtual T? GetCreatedService<T, TArg>(TArg argument) => default;
 
 	/// <summary>
+	///     Supplies the provider and the decorator chain used to create the instance.
+	/// </summary>
+	private protected virtual ImplementationEntry FactoryEntry => this;
+
+	/// <summary>
 	///     Executes the factory (async-aware) optionally wrapping with provider actions.
 	/// </summary>
 	protected virtual ValueTask<T?> ExecuteFactory<T, TArg>(TArg argument) =>
 		_serviceProvider.Actions is { } actionsArray
 			? WithActions<T, TArg>(ActionsEventType.FactoryCall, argument, actionsArray, index: 0)
-			: ExecuteFactoryNoActions<T, TArg>(argument);
+			: FactoryEntry.ExecuteFactoryNoActions<T, TArg>(argument);
 
 	/// <summary>
 	///     Executes the factory without invoking actions.
@@ -525,7 +530,7 @@ public abstract class ImplementationEntry
 	protected virtual T? ExecuteFactorySync<T, TArg>(TArg argument) =>
 		_serviceProvider.Actions is { } actionsArray
 			? SyncWithActions<T, TArg>(ActionsEventType.FactoryCall, argument, actionsArray, index: 0)
-			: ExecuteFactorySyncNoActions<T, TArg>(argument);
+			: FactoryEntry.ExecuteFactorySyncNoActions<T, TArg>(argument);
 
 	/// <summary>
 	///     Executes the factory synchronously without actions.

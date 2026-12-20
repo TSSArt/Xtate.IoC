@@ -26,6 +26,12 @@ namespace Xtate.IoC;
 /// </summary>
 public class SingletonImplementationEntry : ImplementationEntry
 {
+	/// <summary>
+	///     Keep the original registration across scope copies so that a singleton decorator and its inner service
+	///     resolve their dependencies in the same scope, regardless of which scope requests the singleton first.
+	/// </summary>
+	private readonly SingletonImplementationEntry _ownerEntry;
+
 	private readonly SingletonContainer _singletonContainer;
 
 	/// <summary>
@@ -33,7 +39,11 @@ public class SingletonImplementationEntry : ImplementationEntry
 	/// </summary>
 	/// <param name="serviceProvider">The service provider.</param>
 	/// <param name="factory">The factory delegate.</param>
-	public SingletonImplementationEntry(ServiceProvider serviceProvider, Delegate factory) : base(serviceProvider, factory) => _singletonContainer = new SingletonContainer();
+	public SingletonImplementationEntry(ServiceProvider serviceProvider, Delegate factory) : base(serviceProvider, factory)
+	{
+		_singletonContainer = new SingletonContainer();
+		_ownerEntry = this;
+	}
 
 	/// <summary>
 	///     Initializes a new instance of the <see cref="SingletonImplementationEntry" /> class
@@ -41,8 +51,14 @@ public class SingletonImplementationEntry : ImplementationEntry
 	/// </summary>
 	/// <param name="serviceProvider">The service provider.</param>
 	/// <param name="sourceEntry">The source entry to copy.</param>
-	protected SingletonImplementationEntry(ServiceProvider serviceProvider, SingletonImplementationEntry sourceEntry) : base(serviceProvider, sourceEntry) =>
+	protected SingletonImplementationEntry(ServiceProvider serviceProvider, SingletonImplementationEntry sourceEntry) : base(serviceProvider, sourceEntry)
+	{
 		_singletonContainer = sourceEntry._singletonContainer;
+		_ownerEntry = sourceEntry._ownerEntry;
+	}
+
+	/// <inheritdoc />
+	private protected override ImplementationEntry FactoryEntry => _ownerEntry;
 
 	/// <summary>
 	///     Creates a new instance of the <see cref="SingletonImplementationEntry" /> class.
