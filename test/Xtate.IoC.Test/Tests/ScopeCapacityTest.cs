@@ -36,8 +36,9 @@ public class ScopeCapacityTest
 		using var warmUp = factory.CreateScope();
 		LookUp<object>(warmUp.ServiceProvider, ServiceCount);
 
+		var firstAllocated = LookUpAndMeasure(factory);
 		var first = factory.CreateScope();
-		var firstAllocated = LookUpAndMeasure(first);
+		LookUp<object>(first.ServiceProvider, ServiceCount);
 
 		if (disposeAsync)
 		{
@@ -48,8 +49,7 @@ public class ScopeCapacityTest
 			first.Dispose();
 		}
 
-		using var second = factory.CreateScope();
-		var secondAllocated = LookUpAndMeasure(second);
+		var secondAllocated = LookUpAndMeasure(factory);
 
 		Assert.IsLessThan(firstAllocated * 2 / 3, secondAllocated);
 	}
@@ -65,14 +65,11 @@ public class ScopeCapacityTest
 			LookUp<object>(large.ServiceProvider, ServiceCount);
 		}
 
-		using var afterLarge = factory.CreateScope();
-		var expected = LookUpAndMeasure(afterLarge);
+		var expected = LookUpAndMeasure(factory);
 
 		factory.CreateScope().Dispose();
 
-		using var afterSmall = factory.CreateScope();
-
-		Assert.AreEqual(expected, LookUpAndMeasure(afterSmall), delta: 1024);
+		Assert.AreEqual(expected, LookUpAndMeasure(factory), delta: 1024);
 	}
 
 	[TestMethod]
@@ -85,15 +82,11 @@ public class ScopeCapacityTest
 		using var warmUp = factory.CreateScope(AddServices);
 		using var warmUpEmpty = factory.CreateScope();
 
-		var before = GC.GetAllocatedBytesForCurrentThread();
-		using var first = factory.CreateScope(AddServices);
-		var firstAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		var firstAllocated = Measure(() => factory.CreateScope(AddServices), static _ => { });
 
 		warmUp.Dispose();
 
-		before = GC.GetAllocatedBytesForCurrentThread();
-		using var second = factory.CreateScope(AddServices);
-		var secondAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		var secondAllocated = Measure(() => factory.CreateScope(AddServices), static _ => { });
 
 		Assert.AreEqual(secondAllocated, firstAllocated, delta: 1024);
 
@@ -110,13 +103,27 @@ public class ScopeCapacityTest
 		}
 	}
 
-	private static long LookUpAndMeasure(IServiceScope scope)
+	private static long LookUpAndMeasure(IServiceScopeFactory factory) => Measure(factory.CreateScope, static scope => LookUp<object>(scope.ServiceProvider, ServiceCount));
+
+	/// <summary>
+	///     The least that one of several equal scopes allocates: a garbage collection, which other tests force, drops caches
+	///     of the runtime, and the scope that is measured then pays for them. The scopes are not
+	///     disposed: the provider learns from a disposed one.
+	/// </summary>
+	private static long Measure(Func<IServiceScope> createScope, Action<IServiceScope> use)
 	{
-		var before = GC.GetAllocatedBytesForCurrentThread();
+		var least = long.MaxValue;
 
-		LookUp<object>(scope.ServiceProvider, ServiceCount);
+		for (var i = 0; i < 5; i ++)
+		{
+			var before = GC.GetAllocatedBytesForCurrentThread();
 
-		return GC.GetAllocatedBytesForCurrentThread() - before;
+			use(createScope());
+
+			least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+		}
+
+		return least;
 	}
 
 	/// <summary>Asks for services of different types; that none is registered is remembered as well.</summary>
