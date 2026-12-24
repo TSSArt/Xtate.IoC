@@ -48,6 +48,11 @@ internal class Cache<TKey, TValue> where TKey : notnull
 		_dictionary = new ConcurrentDictionary<TKey, TValue>(ConcurrencyLevel, initialCollection, EqualityComparer<TKey>.Default);
 
 	/// <summary>
+	///     Gets the number of elements in the cache.
+	/// </summary>
+	public int Count => _dictionary.Count;
+
+	/// <summary>
 	///     Attempts to get the value associated with the specified key.
 	/// </summary>
 	/// <param name="key">The key of the value to get.</param>

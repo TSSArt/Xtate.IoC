@@ -64,29 +64,30 @@ internal static class FuncConverter
 	/// <summary>
 	///     Casts a delegate to a specified delegate type.
 	/// </summary>
+	/// <typeparam name="TArg">The type of the argument of the delegate to cast.</typeparam>
+	/// <typeparam name="TResult">The type of the result of the delegate to cast.</typeparam>
 	/// <typeparam name="TDelegate">The type of the delegate to cast to.</typeparam>
 	/// <param name="func">The delegate to cast.</param>
 	/// <returns>The cast delegate.</returns>
 	/// <exception cref="InvalidCastException">Thrown when the delegate cannot be cast to the specified type.</exception>
-	public static TDelegate Cast<TDelegate>(Delegate func) where TDelegate : Delegate => (TDelegate)Cast(func, typeof(TDelegate));
+	public static TDelegate Cast<TArg, TResult, TDelegate>(Func<TArg, TResult> func) where TDelegate : Delegate =>
+		func as TDelegate ?? Converter<TArg, TResult, TDelegate>.Convert(func);
 
 	/// <summary>
-	///     Casts a delegate to a specified type.
+	///     Creates a function that wraps a delegate of one type into a delegate of another type.
 	/// </summary>
-	/// <param name="func">The delegate to cast.</param>
-	/// <param name="toType">The type to cast the delegate to.</param>
-	/// <returns>The cast delegate.</returns>
+	/// <typeparam name="TArg">The type of the argument of the delegate to wrap.</typeparam>
+	/// <typeparam name="TResult">The type of the result of the delegate to wrap.</typeparam>
+	/// <typeparam name="TDelegate">The type of the delegate to create.</typeparam>
+	/// <returns>The function that wraps a delegate.</returns>
 	/// <exception cref="InvalidCastException">Thrown when the delegate cannot be cast to the specified type.</exception>
-	private static Delegate Cast(Delegate func, Type toType)
+	private static Func<Func<TArg, TResult>, TDelegate> CreateConverter<TArg, TResult, TDelegate>() where TDelegate : Delegate
 	{
-		if (func.GetType() == toType)
-		{
-			return func;
-		}
+		var toType = typeof(TDelegate);
 
 		if (!toType.IsGenericType || Array.IndexOf(FuncSet, toType.GetGenericTypeDefinition()) < 0)
 		{
-			throw new InvalidCastException(Resources.Exception_CantCastForwardDelegate(func.GetType(), toType));
+			throw new InvalidCastException(Resources.Exception_CantCastForwardDelegate(typeof(Func<TArg, TResult>), toType));
 		}
 
 		var toArgs = toType.GetGenericArguments();
@@ -104,7 +105,10 @@ internal static class FuncConverter
 					  _ => CreateSingleArgument(args, start: 0)
 				  };
 
-		return Expression.Lambda(Expression.Invoke(Expression.Constant(func), arg), args).Compile();
+		var func = Expression.Parameter(typeof(Func<TArg, TResult>));
+		var wrapper = Expression.Lambda<TDelegate>(Expression.Invoke(func, arg), args);
+
+		return Expression.Lambda<Func<Func<TArg, TResult>, TDelegate>>(wrapper, func).Compile();
 	}
 
 	/// <summary>
@@ -134,5 +138,20 @@ internal static class FuncConverter
 		var valueTupleType = NumToValueTupleMap[types.Length].MakeGenericType(types);
 
 		return Expression.New(valueTupleType.GetConstructor(types)!, valueTupleArgs);
+	}
+
+	/// <summary>
+	///     Holds the wrapping function of a pair of delegate types. It is compiled once for the process: every scope has
+	///     implementation entries of its own, and to compile it for each of them costs more than everything else a scope does.
+	/// </summary>
+	private static class Converter<TArg, TResult, TDelegate> where TDelegate : Delegate
+	{
+		private static Func<Func<TArg, TResult>, TDelegate>? _convert;
+
+		/// <summary>
+		///     Wraps the delegate. Not a type initializer: a failed cast is reported as it is, not as a
+		///     <see cref="TypeInitializationException" />.
+		/// </summary>
+		public static TDelegate Convert(Func<TArg, TResult> func) => (_convert ??= CreateConverter<TArg, TResult, TDelegate>())(func);
 	}
 }

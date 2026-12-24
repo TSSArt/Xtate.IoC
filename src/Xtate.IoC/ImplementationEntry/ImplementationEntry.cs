@@ -679,7 +679,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, IAsyncEnumerable<T>>(GetServices<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, IAsyncEnumerable<T>, TDelegate>(GetServices<T, TArg>);
 		_delegateEntry = new ServicesDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;
@@ -702,7 +702,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, IEnumerable<T>>(GetServicesSync<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, IEnumerable<T>, TDelegate>(GetServicesSync<T, TArg>);
 		_delegateEntry = new ServicesSyncDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;
@@ -726,7 +726,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, ValueTask<T>>(GetRequiredService<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, ValueTask<T>, TDelegate>(GetRequiredService<T, TArg>);
 		_delegateEntry = new RequiredServiceDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;
@@ -749,7 +749,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, ValueTask<T?>>(GetService<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, ValueTask<T?>, TDelegate>(GetService<T, TArg>);
 		_delegateEntry = new ServiceDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;
@@ -773,7 +773,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, T>(GetRequiredServiceSync<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, T, TDelegate>(GetRequiredServiceSync<T, TArg>);
 		_delegateEntry = new RequiredServiceSyncDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;
@@ -796,7 +796,7 @@ public abstract class ImplementationEntry
 			}
 		}
 
-		var newDelegate = FuncConverter.Cast<TDelegate>(new Func<TArg, T?>(GetServiceSync<T, TArg>));
+		var newDelegate = FuncConverter.Cast<TArg, T?, TDelegate>(GetServiceSync<T, TArg>);
 		_delegateEntry = new ServiceSyncDelegateEntry<TDelegate>(newDelegate, _delegateEntry);
 
 		return newDelegate;

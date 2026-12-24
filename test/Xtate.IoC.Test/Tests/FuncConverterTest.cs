@@ -24,7 +24,7 @@ public class FuncConverterTest
 	public void Cast_EventHandler_ThrowsInvalidCastException()
 	{
 		// Arrange & Act & Assert
-		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => { FuncConverter.Cast<EventHandler>(new Func<ValueTuple, bool>(MyFunc)); });
+		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => { FuncConverter.Cast<ValueTuple, bool, EventHandler>(MyFunc); });
 
 		return;
 
@@ -36,7 +36,7 @@ public class FuncConverterTest
 	public void Cast_PredicateString_ThrowsInvalidCastException()
 	{
 		// Arrange & Act & Assert
-		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => { FuncConverter.Cast<Predicate<string>>(new Func<ValueTuple, bool>(MyFunc)); });
+		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => { FuncConverter.Cast<ValueTuple, bool, Predicate<string>>(MyFunc); });
 
 		return;
 
@@ -48,7 +48,7 @@ public class FuncConverterTest
 	public void Cast_FuncString_ReturnsExpectedValue()
 	{
 		// Arrange
-		var f = FuncConverter.Cast<Func<string>>(new Func<ValueTuple, string>(MyFunc));
+		var f = FuncConverter.Cast<ValueTuple, string, Func<string>>(MyFunc);
 
 		// Act
 		var result = f();
@@ -65,7 +65,7 @@ public class FuncConverterTest
 	public void Cast_FuncStringString_ReturnsExpectedValue()
 	{
 		// Arrange
-		var f = FuncConverter.Cast<Func<string, string>>(new Func<string, string>(MyFunc));
+		var f = FuncConverter.Cast<string, string, Func<string, string>>(MyFunc);
 
 		// Act
 		var result = f("test");
@@ -82,7 +82,7 @@ public class FuncConverterTest
 	public void Cast_FuncObjectString_ThrowsArgumentException()
 	{
 		// Arrange & Act & Assert
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => FuncConverter.Cast<Func<object, string>>(new Func<string, string>(MyFunc)));
+		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => FuncConverter.Cast<string, string, Func<object, string>>(MyFunc));
 
 		return;
 
@@ -94,7 +94,7 @@ public class FuncConverterTest
 	public void Cast_FuncStringStringString_ReturnsExpectedValue()
 	{
 		// Arrange
-		var f = FuncConverter.Cast<Func<string, string, string>>(new Func<(string, string), string>(MyFunc));
+		var f = FuncConverter.Cast<(string, string), string, Func<string, string, string>>(MyFunc);
 
 		// Act
 		var result = f(arg1: "a", arg2: "b");
@@ -111,8 +111,7 @@ public class FuncConverterTest
 	public void Cast_FuncStringStringStringStringStringStringStringStringStringString_ReturnsExpectedValue()
 	{
 		// Arrange
-		var f = FuncConverter.Cast<Func<string, string, string, string, string, string, string, string, string, string>>(
-			new Func<(string, string, string, string, string, string, string, string, string), string>(MyFunc));
+		var f = FuncConverter.Cast<(string, string, string, string, string, string, string, string, string), string, Func<string, string, string, string, string, string, string, string, string, string>>(MyFunc);
 
 		// Act
 		var result = f(arg1: "1", arg2: "2", arg3: "3", arg4: "4", arg5: "5", arg6: "6", arg7: "7", arg8: "8", arg9: "9");
@@ -125,4 +124,50 @@ public class FuncConverterTest
 		static string MyFunc((string v1, string v2, string v3, string v4, string v5, string v6, string v7, string v8, string v9) arg) =>
 			arg.v1 + arg.v2 + arg.v3 + arg.v4 + arg.v5 + arg.v6 + arg.v7 + arg.v8 + arg.v9;
 	}
+
+	[TestMethod]
+	public void Cast_OfTwoDelegatesOfTheSameTypes_CallsEachItsOwn()
+	{
+		// Arrange
+		var first = FuncConverter.Cast<(int, int), int, Func<int, int, int>>(static arg => arg.Item1 + arg.Item2);
+		var second = FuncConverter.Cast<(int, int), int, Func<int, int, int>>(static arg => arg.Item1 * arg.Item2);
+
+		// Act & Assert
+		Assert.AreEqual(expected: 7, first(arg1: 3, arg2: 4));
+		Assert.AreEqual(expected: 12, second(arg1: 3, arg2: 4));
+	}
+
+	[TestMethod]
+	public void Cast_ThatFailed_FailsInTheSameWayAgain()
+	{
+		// Arrange & Act & Assert
+		for (var i = 0; i < 2; i ++)
+		{
+			Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage] static () => { FuncConverter.Cast<int, bool, Predicate<string>>(static _ => false); });
+		}
+	}
+
+#if NET
+	[TestMethod]
+	public void Cast_OfTheSameTypesAgain_CompilesNothing()
+	{
+		// Arrange
+		Func<(int, long), string> func = static arg => arg.Item1 + "-" + arg.Item2;
+		FuncConverter.Cast<(int, long), string, Func<int, long, string>>(func);
+		FuncConverter.Cast<(int, long), string, Func<int, long, string>>(func);
+
+		// Act
+		var before = GC.GetAllocatedBytesForCurrentThread();
+
+		for (var i = 0; i < 100; i ++)
+		{
+			FuncConverter.Cast<(int, long), string, Func<int, long, string>>(func);
+		}
+
+		var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+		// Assert
+		Assert.IsLessThan(upperBound: 100_000L, allocated, message: "Every scope casts its delegates: the wrapper is compiled once for a pair of types, not for every cast.");
+	}
+#endif
 }

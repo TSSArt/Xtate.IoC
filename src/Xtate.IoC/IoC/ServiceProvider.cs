@@ -19,6 +19,8 @@ namespace Xtate.IoC;
 
 public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyAction, IDisposable, IAsyncDisposable
 {
+	private const int MinScopeCapacity = 31;
+
 	private readonly Cache<TypeKey, ImplementationEntry?> _services;
 
 	private readonly SharedObjectsBin _sharedObjectsBin;
@@ -26,6 +28,13 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 	private readonly ServiceProvider? _sourceServiceProvider;
 
 	private CancellationTokenSource? _disposeTokenSource;
+
+	/// <summary>
+	///     The most services a disposed scope of this provider knew. The scopes of one provider are alike, and a scope that
+	///     starts with the capacity it needs does not copy its services each time it outgrows the previous one. It is only
+	///     an estimate: threads that read or write it at the same time need no order.
+	/// </summary>
+	private int _maxScopeServicesCount;
 
 	public ServiceProvider(IServiceCollection services)
 	{
@@ -61,7 +70,14 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 
 		try
 		{
-			_services = new Cache<TypeKey, ImplementationEntry?>(GroupServices(additionalServices));
+			var capacity = Math.Max(additionalServices?.Count ?? 0, sourceServiceProvider._maxScopeServicesCount);
+			_services = new Cache<TypeKey, ImplementationEntry?>(Math.Max(MinScopeCapacity, capacity));
+
+			foreach (var pair in GroupServices(additionalServices))
+			{
+				_services.TryAdd(pair.Key, pair.Value);
+			}
+
 			Initialization(additionalServices is null ? [] : additionalServices);
 			_sharedObjectsBin.AddReference();
 		}
@@ -331,6 +347,8 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 			return;
 		}
 
+		TellServicesCount();
+
 		using var source = disposeTokenSource;
 		using var sharedObjectsBin = isLastReference ? _sharedObjectsBin : null;
 		using var objectsBin = ObjectsBin;
@@ -344,6 +362,8 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 		{
 			return;
 		}
+
+		TellServicesCount();
 
 		using var source = disposeTokenSource;
 
@@ -359,6 +379,14 @@ public class ServiceProvider : IServiceProvider, IServiceScopeFactory, ITypeKeyA
 			{
 				await _sharedObjectsBin.DisposeAsync().ConfigureAwait(false);
 			}
+		}
+	}
+
+	private void TellServicesCount()
+	{
+		if (_sourceServiceProvider is { } sourceServiceProvider)
+		{
+			sourceServiceProvider._maxScopeServicesCount = Math.Max(sourceServiceProvider._maxScopeServicesCount, _services.Count);
 		}
 	}
 
