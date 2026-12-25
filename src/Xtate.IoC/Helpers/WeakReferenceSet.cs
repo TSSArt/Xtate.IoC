@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-// 
+//
 // This file is part of the Xtate project. <https://xtate.net/>
-// 
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-// 
+//
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -26,11 +26,9 @@ namespace Xtate.IoC;
 ///     while automatically reclaiming and reusing <see cref="GCHandle" /> resources.
 /// </summary>
 /// <remarks>
-///     Internally, the set uses a single buffer to store weak handles and a free pool for reclaimed handles.
-///     Periodic compaction segregates live and collected entries, minimizing contention and avoiding long-lived strong
-///     references.
-///     A lightweight finalizer-based <see cref="Cleaner" /> triggers cleanup and handle reuse without requiring explicit
-///     calls.
+///     The set keeps the weak handles of its instances in one queue and the reclaimed handles in another one for reuse.
+///     There is no timer: the finalizer of a single <see cref="Cleaner" /> compacts the set after each garbage collection
+///     and registers itself for the next one while the set is in use.
 ///     The owner must serialize disposal against additions and retrieval; inner queue concurrency does not protect
 ///     the lifetime of the set's synchronization and handle resources. <see cref="ObjectsBin" /> supplies that boundary.
 /// </remarks>
@@ -42,33 +40,29 @@ internal sealed class WeakReferenceSet : IDisposable
 	private readonly ConcurrentQueue<WeakGCHandle<object>> _freeHandles = [];
 
 	/// <summary>
-	///     Buffer of weak handles currently holding targets.
+	///     Weak handles currently holding targets.
 	/// </summary>
 	private readonly ConcurrentQueue<WeakGCHandle<object>> _handles = [];
 
 	/// <summary>
-	///     Provides thread-safe read and write access to the protected resource.
+	///     Lets a retrieval that finds the queue empty wait for a handle the compaction holds at this moment.
 	/// </summary>
-	/// <remarks>
-	///     This lock allows multiple threads to read concurrently while ensuring exclusive access for write
-	///     operations. It should be used to synchronize access to shared data within the containing class.
-	/// </remarks>
 	private readonly ReaderWriterLockSlim _lock = new();
 
 	/// <summary>
-	///     A weak <see cref="GCHandle" /> to a <see cref="Cleaner" /> instance that triggers periodic cleanup.
+	///     Not zero once the handles are freed.
 	/// </summary>
-	private GCHandle _cleanerHandle;
+	private int _disposed;
 
 	/// <summary>
 	///     Initializes a new instance of the <see cref="WeakReferenceSet" /> class.
 	/// </summary>
 	/// <remarks>
-	///     The constructor creates a weak <see cref="GCHandle" /> to a lightweight <see cref="Cleaner" /> object.
-	///     The cleaner's finalizer periodically compacts the set, reclaiming collected handles and reusing them,
-	///     without holding strong references to the owning set.
+	///     Nobody refers to the <see cref="Cleaner" />, so its finalizer runs after the next garbage collection.
 	/// </remarks>
-	public WeakReferenceSet() => _cleanerHandle = GCHandle.Alloc(new Cleaner(this), GCHandleType.Weak);
+	public WeakReferenceSet() => _ = new Cleaner(this);
+
+	private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
 #region Interface IDisposable
 
@@ -91,10 +85,10 @@ internal sealed class WeakReferenceSet : IDisposable
 	/// <summary>
 	///     Adds an instance to the set using a weak reference.
 	/// </summary>
-	/// <param name="instance">The object instance to store. If <c>null</c>, the call is ignored.</param>
+	/// <param name="instance">The object instance to store.</param>
 	/// <remarks>
 	///     The object is stored via a <see cref="GCHandleType.Weak" /> handle. If a recycled handle is available,
-	///     it is reused to reduce allocations. A <see cref="Cleaner" /> is ensured to exist to keep the set compact.
+	///     it is reused to reduce allocations.
 	/// </remarks>
 	public void Add(object instance)
 	{
@@ -114,7 +108,7 @@ internal sealed class WeakReferenceSet : IDisposable
 
 	private void CleanAndThrowIfDisposed()
 	{
-		if (!_cleanerHandle.IsAllocated)
+		if (IsDisposed)
 		{
 			while (TryDequeueSafe(out var handle))
 			{
@@ -150,7 +144,7 @@ internal sealed class WeakReferenceSet : IDisposable
 	/// <param name="instance">When this method returns <c>true</c>, contains a live object instance; otherwise <c>null</c>.</param>
 	/// <returns><c>true</c> if a live instance was found; otherwise, <c>false</c>.</returns>
 	/// <remarks>
-	///     Retrieval scans the buffer and reclaims collected entries into the free pool for reuse.
+	///     Retrieval scans the queue and reclaims collected entries into the free pool for reuse.
 	/// </remarks>
 	public bool TryTake([NotNullWhen(true)] out object? instance)
 	{
@@ -174,20 +168,16 @@ internal sealed class WeakReferenceSet : IDisposable
 	}
 
 	/// <summary>
-	///     Performs maintenance: compacts the buffer by moving live handles back and reclaiming dead ones.
-	///     Reclaimed handles are kept for reuse and only freed upon dispose/finalization.
+	///     Frees the reclaimed handles of the previous cycle and moves the handles of collected targets to the free pool.
 	/// </summary>
-	/// <remarks>
-	///     This method disposes previously reclaimed handles to release their underlying <see cref="GCHandle" /> resources
-	///     and then iteratively compacts the active buffer in fixed-size batches to reduce contention.
-	///     After cleaning, a new <see cref="Cleaner" /> instance is assigned to the weak cleaner handle's target
-	///     (if still allocated) to ensure future periodic maintenance cycles.
-	/// </remarks>
-	private void Clean()
+	/// <returns><see langword="false" /> if the set is disposed and needs no further cleaning.</returns>
+	private bool Clean()
 	{
-		while (_freeHandles.TryDequeue(out var handle))
+		FreeReclaimedHandles();
+
+		if (IsDisposed)
 		{
-			handle.Dispose();
+			return false;
 		}
 
 		for (var count = _handles.Count; count > 0; count --)
@@ -218,23 +208,27 @@ internal sealed class WeakReferenceSet : IDisposable
 			_freeHandles.Enqueue(handle);
 		}
 
-		try
+		if (!IsDisposed)
 		{
-			_lock.EnterWriteLock();
-
-			if (_cleanerHandle.IsAllocated)
-			{
-				_cleanerHandle.Target = new Cleaner(this);
-			}
+			return true;
 		}
-		finally
+
+		// The disposal may have emptied the pool before the loop above returned a handle to it.
+		FreeReclaimedHandles();
+
+		return false;
+	}
+
+	private void FreeReclaimedHandles()
+	{
+		while (_freeHandles.TryDequeue(out var handle))
 		{
-			_lock.ExitWriteLock();
+			handle.Dispose();
 		}
 	}
 
 	/// <summary>
-	///     Frees all allocated handles in both the free pool and active buffer, and releases the cleaner handle if allocated.
+	///     Frees all allocated handles in both the free pool and the active queue.
 	/// </summary>
 	/// <remarks>
 	///     This method is used by <see cref="Dispose" /> and the finalizer to ensure no <see cref="GCHandle" /> instances
@@ -242,29 +236,12 @@ internal sealed class WeakReferenceSet : IDisposable
 	/// </remarks>
 	private void FreeHandles()
 	{
-		if (!_cleanerHandle.IsAllocated)
+		if (Interlocked.Exchange(ref _disposed, value: 1) != 0)
 		{
 			return;
 		}
 
-		try
-		{
-			_lock.EnterWriteLock();
-
-			if (_cleanerHandle.IsAllocated)
-			{
-				_cleanerHandle.Free();
-			}
-		}
-		finally
-		{
-			_lock.ExitWriteLock();
-		}
-
-		while (_freeHandles.TryDequeue(out var handle))
-		{
-			handle.Dispose();
-		}
+		FreeReclaimedHandles();
 
 		while (TryDequeueSafe(out var handle))
 		{
@@ -278,17 +255,24 @@ internal sealed class WeakReferenceSet : IDisposable
 	~WeakReferenceSet() => FreeHandles();
 
 	/// <summary>
-	///     Lightweight helper whose finalizer triggers set cleanup without holding strong references.
+	///     Nobody refers to it, so its finalizer runs after a garbage collection, and it registers itself for the next one
+	///     while the set is in use.
 	/// </summary>
-	/// <param name="weakReferenceSet">
-	///     The owning <see cref="WeakReferenceSet" /> to clean when this helper is
-	///     collected.
-	/// </param>
-	private class Cleaner(WeakReferenceSet weakReferenceSet)
+	private sealed class Cleaner(WeakReferenceSet set)
 	{
-		/// <summary>
-		///     Finalizer that invokes <see cref="WeakReferenceSet.Clean" /> on the owning set instance.
-		/// </summary>
-		~Cleaner() => weakReferenceSet.Clean();
+		// A short weak handle: it is cleared before the finalizer of the set runs, so a set being finalized is not cleaned.
+		private GCHandle _set = GCHandle.Alloc(set, GCHandleType.Weak);
+
+		~Cleaner()
+		{
+			if (_set.Target is WeakReferenceSet set && set.Clean() && !Environment.HasShutdownStarted)
+			{
+				GC.ReRegisterForFinalize(this);
+			}
+			else
+			{
+				_set.Free();
+			}
+		}
 	}
 }

@@ -38,7 +38,7 @@ Provider construction failure attempts local cleanup; a failed child does not ac
 
 An addition that observes a closed bin before capturing storage attempts immediate cleanup. If that cleanup succeeds, the caller receives `ObjectDisposedException`; if cleanup itself fails, its exception is propagated. This does not extend to an in-flight addition rejected by its captured storage. Synchronous additions retain the same async-only completion limitation as synchronous disposal.
 
-`SharedObjectsBin` uses atomic increments/decrements. ObjectsBin has no outer lock. WeakReferenceSet protects additions/retrieval with read locks and compaction/disposal with the write lock. It invokes no user disposal callbacks under that lock; this does not strengthen object-disposal guarantees.
+`SharedObjectsBin` uses atomic increments/decrements. ObjectsBin has no outer lock. WeakReferenceSet lets a retrieval that finds its queue empty wait under a read lock for the handle that compaction holds under the write lock; disposal is an atomic flag that additions and compaction check after they return a handle, so the side that comes last frees it. One cleaner object compacts the set after each garbage collection and stops once the set is disposed or collected. It invokes no user disposal callbacks under that lock; this does not strengthen object-disposal guarantees.
 
 ## Diagnostic failures
 

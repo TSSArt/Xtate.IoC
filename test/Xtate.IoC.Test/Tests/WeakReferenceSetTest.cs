@@ -354,7 +354,7 @@ public class WeakReferenceSetTest
 		}
 
 		// Act
-		GcCollect();                                          // should collect ~64 targets and run Cleaner to compact (threshold is 32)
+		GcCollect();                                          // should collect ~64 targets and run Cleaner to compact
 		var listOf4 = AddObjectsAndReturnList(wrs, count: 4); // keep activity and ensure cleaner remains
 
 		var liveCount = 0;

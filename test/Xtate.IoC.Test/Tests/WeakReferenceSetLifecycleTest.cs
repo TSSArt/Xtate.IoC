@@ -17,7 +17,6 @@
 
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Xtate.IoC.Test;
@@ -26,21 +25,33 @@ namespace Xtate.IoC.Test;
 public class WeakReferenceSetLifecycleTest
 {
 	[TestMethod]
-	public void CompactionAfterDisposal_DoesNotRecreateCleanerOrHandles()
+	public void CompactionAfterDisposal_StopsCleaningAndLeavesNoHandles()
 	{
 		var set = new WeakReferenceSet();
 		var instance = new object();
 		set.Add(instance);
-		var clean = GetClean(set);
+		var clean = GetCleanFunc(set);
 
 		set.Dispose();
-		clean();
+		Assert.IsFalse(clean(), message: "The cleaner keeps running after disposal.");
 		set.Dispose();
 
 		AssertReleased(set);
 		Assert.IsFalse(set.TryTake(out _));
 		Assert.ThrowsExactly<ObjectDisposedException>(() => set.Add(instance));
 		GC.KeepAlive(instance);
+	}
+
+	[TestMethod]
+	public void CompactionOfLiveSet_KeepsCleaningAndInstances()
+	{
+		using var set = new WeakReferenceSet();
+		var instance = new object();
+		set.Add(instance);
+
+		Assert.IsTrue(GetCleanFunc(set)(), message: "The cleaner stops while the set is in use.");
+		Assert.IsTrue(set.TryTake(out var taken));
+		Assert.AreSame(instance, taken);
 	}
 
 	[TestMethod]
@@ -159,8 +170,15 @@ public class WeakReferenceSetLifecycleTest
 		}
 	}
 
-	private static Action GetClean(WeakReferenceSet set) =>
-		(Action)Delegate.CreateDelegate(typeof(Action), set, typeof(WeakReferenceSet).GetMethod(name: "Clean", BindingFlags.Instance | BindingFlags.NonPublic)!);
+	private static Action GetClean(WeakReferenceSet set)
+	{
+		var clean = GetCleanFunc(set);
+
+		return () => clean();
+	}
+
+	private static Func<bool> GetCleanFunc(WeakReferenceSet set) =>
+		(Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), set, typeof(WeakReferenceSet).GetMethod(name: "Clean", BindingFlags.Instance | BindingFlags.NonPublic)!);
 
 	private static void AssertReleased(WeakReferenceSet set)
 	{
@@ -169,10 +187,8 @@ public class WeakReferenceSetLifecycleTest
 		var type = typeof(WeakReferenceSet);
 		var active = (ICollection)type.GetField(name: "_handles", flags)!.GetValue(set)!;
 		var recycled = (ICollection)type.GetField(name: "_freeHandles", flags)!.GetValue(set)!;
-		var cleaner = (GCHandle)type.GetField(name: "_cleanerHandle", flags)!.GetValue(set)!;
 		Assert.AreEqual(expected: 0, active.Count, message: "Active handles remained after disposal.");
 		Assert.AreEqual(expected: 0, recycled.Count, message: "Recycled handles remained after disposal.");
-		Assert.IsFalse(cleaner.IsAllocated, message: "The cleaner handle was recreated after disposal.");
 	}
 
 	private static async Task Bounded(Task operation)
