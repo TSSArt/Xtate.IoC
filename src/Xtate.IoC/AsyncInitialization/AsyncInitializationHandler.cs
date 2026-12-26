@@ -18,9 +18,9 @@
 namespace Xtate.IoC;
 
 /// <summary>
-///     Default <see cref="IInitializationHandler" /> implementation for asynchronous initialization.
-///     Determines whether an instance requires asynchronous initialization (implements <see cref="IAsyncInitialization" />
-///     ) and provides access to its initialization <see cref="ValueTask" />.
+///     Default <see cref="IInitializationHandler" /> implementation for asynchronous initialization. Determines
+///     whether an instance requires asynchronous initialization (implements <see cref="IAsyncInitialization" />) and
+///     provides access to its initialization <see cref="ValueTask" />.
 /// </summary>
 internal class AsyncInitializationHandler : IInitializationHandler
 {
@@ -49,8 +49,7 @@ internal class AsyncInitializationHandler : IInitializationHandler
 	/// <param name="instance">Instance to initialize asynchronously.</param>
 	/// <returns>
 	///     A <see cref="ValueTask" /> representing the asynchronous initialization operation; a completed task if no
-	///     asynchronous
-	///     initialization is required.
+	///     asynchronous initialization is required.
 	/// </returns>
 	ValueTask IInitializationHandler.InitializeAsync<T>(T instance) => InitializeAsync(instance);
 

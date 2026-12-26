@@ -26,11 +26,11 @@ namespace Xtate.IoC;
 ///     while automatically reclaiming and reusing <see cref="GCHandle" /> resources.
 /// </summary>
 /// <remarks>
-///     The set keeps the weak handles of its instances in one queue and the reclaimed handles in another one for reuse.
-///     There is no timer: the finalizer of a single <see cref="Cleaner" /> compacts the set after each garbage collection
-///     and registers itself for the next one while the set is in use.
-///     The owner must serialize disposal against additions and retrieval; inner queue concurrency does not protect
-///     the lifetime of the set's synchronization and handle resources. <see cref="ObjectsBin" /> supplies that boundary.
+///     The set keeps the weak handles of its instances in one queue and the reclaimed handles in another one for
+///     reuse. There is no timer: the finalizer of a single <see cref="Cleaner" /> compacts the set after each garbage
+///     collection and registers itself for the next one while the set is in use. The owner must serialize disposal
+///     against additions and retrieval; inner queue concurrency does not protect the lifetime of the set's
+///     synchronization and handle resources. <see cref="ObjectsBin" /> supplies that boundary.
 /// </remarks>
 internal sealed class WeakReferenceSet : IDisposable
 {

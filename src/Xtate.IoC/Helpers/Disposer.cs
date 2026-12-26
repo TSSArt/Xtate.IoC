@@ -18,8 +18,8 @@
 namespace Xtate.IoC;
 
 /// <summary>
-///     Provides methods to dispose of objects that implement <see cref="IDisposable" /> or <see cref="IAsyncDisposable" />
-///     .
+///     Provides methods to dispose of objects that implement <see cref="IDisposable" /> or
+///     <see cref="IAsyncDisposable" />.
 /// </summary>
 internal static class Disposer
 {
