@@ -154,12 +154,12 @@ internal sealed class WeakReferenceSet : IDisposable
 			{
 				handle.SetTarget(null!);
 
-				_freeHandles.Enqueue(handle);
+				Reclaim(handle);
 
 				return true;
 			}
 
-			_freeHandles.Enqueue(handle);
+			Reclaim(handle);
 		}
 
 		instance = null;
@@ -205,18 +205,23 @@ internal sealed class WeakReferenceSet : IDisposable
 				_lock.ExitWriteLock();
 			}
 
-			_freeHandles.Enqueue(handle);
+			Reclaim(handle);
 		}
 
-		if (!IsDisposed)
+		return !IsDisposed;
+	}
+
+	/// <summary>
+	///     Returns a handle to the free pool. The disposal may have emptied the pool before: then the handle is freed.
+	/// </summary>
+	private void Reclaim(WeakGCHandle<object> handle)
+	{
+		_freeHandles.Enqueue(handle);
+
+		if (IsDisposed)
 		{
-			return true;
+			FreeReclaimedHandles();
 		}
-
-		// The disposal may have emptied the pool before the loop above returned a handle to it.
-		FreeReclaimedHandles();
-
-		return false;
 	}
 
 	private void FreeReclaimedHandles()
